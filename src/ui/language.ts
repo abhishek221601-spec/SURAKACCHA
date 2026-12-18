@@ -2,6 +2,7 @@ export type Language = 'en' | 'hi'
 export type Translate = (label: string) => string
 
 const hindi: Record<string, string> = {
+  'Simulator controls': 'सिमुलेटर नियंत्रण', 'Controls': 'नियंत्रण', 'Traffic': 'यातायात', 'Setup': 'सेटिंग',
   'Language': 'भाषा', 'Simulation': 'सिमुलेशन', 'Full screen': 'पूरी स्क्रीन', 'Exit full screen': 'पूरी स्क्रीन से बाहर',
   'Highway simulator': 'राजमार्ग सिमुलेटर', 'Camera': 'कैमरा', 'Driver': 'चालक', 'Chase': 'पीछे से',
   'Follow': 'ऊपर से', 'Full road': 'पूरी सड़क', 'Start': 'शुरू करें', 'Pause': 'रोकें', 'Resume': 'जारी रखें',

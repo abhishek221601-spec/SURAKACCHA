@@ -48,6 +48,8 @@ Use **Full screen** to expand the game view. **Driver** shows a perspective view
 
 Use **Chase** for a wider third-person view and **Car paint** to color individual cars. The language selector switches between English and Hindi, including spoken alerts when the browser has a matching voice. **Road layout** lets you change lanes in each direction. **Match nearby road** makes a one-time request using your permission and sends rounded coordinates to OpenStreetMap Overpass. Only lane counts are applied to the simulated view. Geolocation can require HTTPS and can be blocked in embedded browsers. Use the manual controls if the location is imprecise or lane tags are missing or ambiguous.
 
+The inspector groups vehicle controls and paint under **Controls**, the live vehicle list under **Traffic**, and fog, road layout, and alert preferences under **Setup**.
+
 ## Files and dependencies
 
 | File | Purpose |

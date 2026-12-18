@@ -32,7 +32,7 @@ export function RoadSettings({ layout, onLayout, t }: { layout: RoadLayout; onLa
     }
   }
 
-  return <section className="panel instrument road-settings">
+  return <section className="instrument road-settings">
     <h2>{t('Road layout')}</h2>
     <div className="lane-settings">
       {(['up', 'down'] as const).map((direction: Direction) => <label className="field" key={direction}>

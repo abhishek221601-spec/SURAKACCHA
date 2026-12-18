@@ -7,39 +7,108 @@ export type CarHit = { id: string; x: number; y: number; radiusX?: number; radiu
 
 const colors = { red: '#ff828c', amber: '#ffd182', green: '#68e7b0' }
 
+function shape(ctx: CanvasRenderingContext2D, fill: string | CanvasGradient, points: readonly (readonly [number, number])[]) {
+  ctx.beginPath()
+  ctx.moveTo(...points[0])
+  for (const point of points.slice(1)) ctx.lineTo(...point)
+  ctx.closePath()
+  ctx.fillStyle = fill
+  ctx.fill()
+}
+
 function body(ctx: CanvasRenderingContext2D, color: string, ego: boolean, oncoming: boolean, stopped: boolean) {
-  ctx.fillStyle = '#07100e'
+  ctx.fillStyle = '#080c13c0'
   ctx.beginPath()
-  ctx.roundRect(-20, -22, 40, 26, 6)
+  ctx.ellipse(0, -3, 26, 11, 0, 0, Math.PI * 2)
   ctx.fill()
-  ctx.fillStyle = color
+  ctx.fillStyle = '#10151f'
   ctx.beginPath()
-  ctx.moveTo(-13, -43)
-  ctx.quadraticCurveTo(0, -48, 13, -43)
-  ctx.lineTo(21, -13)
-  ctx.quadraticCurveTo(22, -2, 15, 0)
+  ctx.roundRect(-22, -24, 44, 28, 7)
+  ctx.fill()
+
+  const paint = ctx.createLinearGradient(-23, -23, 24, -12)
+  paint.addColorStop(0, color + '8a')
+  paint.addColorStop(.28, color)
+  paint.addColorStop(.73, color)
+  paint.addColorStop(1, color + '74')
+  ctx.beginPath()
+  ctx.moveTo(-9, -44)
+  ctx.quadraticCurveTo(0, -49, 9, -44)
+  ctx.lineTo(15, -34)
+  ctx.lineTo(22, -21)
+  ctx.quadraticCurveTo(25, -14, 21, -5)
+  ctx.lineTo(15, 0)
   ctx.lineTo(-15, 0)
-  ctx.quadraticCurveTo(-22, -2, -21, -13)
+  ctx.lineTo(-21, -5)
+  ctx.quadraticCurveTo(-25, -14, -22, -21)
+  ctx.lineTo(-15, -34)
   ctx.closePath()
+  ctx.fillStyle = paint
   ctx.fill()
-  ctx.fillStyle = '#243635'
+
+  const glass = ctx.createLinearGradient(0, -40, 0, -19)
+  glass.addColorStop(0, '#546984')
+  glass.addColorStop(.55, '#24364e')
+  glass.addColorStop(1, '#111c2b')
+  shape(ctx, glass, [[-8, -41], [8, -41], [15, -24], [12, -20], [-12, -20], [-15, -24]])
+  shape(ctx, '#bfdaff26', [[-7, -39], [8, -39], [11, -33], [-9, -34]])
+  shape(ctx, '#121923b8', [[-22, -15], [22, -15], [20, -6], [14, -2], [-14, -2], [-20, -6]])
+  ctx.strokeStyle = '#edf7ff60'
+  ctx.lineWidth = .85
   ctx.beginPath()
-  ctx.moveTo(-11, -34)
-  ctx.lineTo(11, -34)
-  ctx.lineTo(15, -16)
-  ctx.lineTo(-15, -16)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillStyle = oncoming || ego ? '#eaffef' : stopped ? '#ff515e' : '#a73d50'
-  ctx.fillRect(-18, -10, 7, 3)
-  ctx.fillRect(11, -10, 7, 3)
+  ctx.moveTo(-20, -18)
+  ctx.quadraticCurveTo(0, -15, 20, -18)
+  ctx.stroke()
+  const lamp = oncoming ? '#e5f3ff' : stopped ? '#ff6c7c' : '#ee7688'
+  ctx.shadowBlur = oncoming || stopped ? 6 : 2
+  ctx.shadowColor = lamp
+  shape(ctx, lamp, [[-21, -13], [-12, -12], [-10, -9], [-20, -10]])
+  shape(ctx, lamp, [[21, -13], [12, -12], [10, -9], [20, -10]])
+  ctx.shadowBlur = 0
+  ctx.fillStyle = '#788ca5'
+  ctx.fillRect(-4, -8, 8, 2)
   if (ego) {
-    ctx.fillStyle = colors.green
+    ctx.strokeStyle = '#a0caffb0'
+    ctx.lineWidth = 1.2
     ctx.beginPath()
-    ctx.ellipse(0, 8, 26, 5, 0, 0, Math.PI * 2)
-    ctx.globalAlpha = .35
+    ctx.ellipse(0, 2, 31, 11, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+}
+
+function terrain(ctx: CanvasRenderingContext2D, width: number, height: number, horizon: number) {
+  const sky = ctx.createLinearGradient(0, 0, 0, height)
+  sky.addColorStop(0, '#162337')
+  sky.addColorStop(horizon / height, '#75879a')
+  sky.addColorStop(Math.min(.82, horizon / height + .25), '#354556')
+  sky.addColorStop(1, '#182331')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, width, height)
+
+  const light = ctx.createRadialGradient(width * .63, horizon, 0, width * .63, horizon, width * .64)
+  light.addColorStop(0, '#b2c1d355')
+  light.addColorStop(1, '#8ba6c800')
+  ctx.fillStyle = light
+  ctx.fillRect(0, 0, width, Math.min(height, horizon + 90))
+
+  for (const [index, tone] of ['#4c5f73', '#35465b'].entries()) {
+    const baseline = horizon + index * height * .034
+    const amplitude = height * (.1 - index * .019)
+    ctx.beginPath()
+    ctx.moveTo(0, baseline)
+    for (let i = 0; i <= 43; i++) {
+      const x = i / 43
+      const hills = Math.abs(Math.sin(x * 13 + index * 2)) * .68 + Math.abs(Math.sin(x * 53 + index)) * .29
+      ctx.lineTo(x * width, baseline - hills * amplitude * (1 - .72 * Math.exp(-((x - .53) ** 2) / .026)))
+    }
+    ctx.lineTo(width, baseline + 22)
+    ctx.lineTo(0, baseline + 22)
+    ctx.closePath()
+    const fade = ctx.createLinearGradient(0, baseline - 5, 0, baseline + 22)
+    fade.addColorStop(0, tone)
+    fade.addColorStop(1, tone + '00')
+    ctx.fillStyle = fade
     ctx.fill()
-    ctx.globalAlpha = 1
   }
 }
 
@@ -78,7 +147,7 @@ export function drawDriverView(
   const signed = (positionM: number) => (positionM - station) * heading
   const haze = Math.max(0, (175 - visibility) / 175)
 
-  function strip(left: number, right: number, from: number, to: number, fill: string) {
+  function strip(left: number, right: number, from: number, to: number, fill: string | CanvasGradient) {
     ctx.beginPath()
     ctx.moveTo(xAt(left, from), yAt(from))
     ctx.lineTo(xAt(right, from), yAt(from))
@@ -89,18 +158,18 @@ export function drawDriverView(
     ctx.fill()
   }
 
-  const backdrop = ctx.createLinearGradient(0, 0, 0, height)
-  backdrop.addColorStop(0, '#0f2424')
-  backdrop.addColorStop(horizon / height, '#3a5752')
-  backdrop.addColorStop(1, '#0e1b19')
-  ctx.fillStyle = backdrop
-  ctx.fillRect(0, 0, width, height)
-  strip(-edge - .17, edge + .17, near, viewRange, '#384640')
-  strip(-edge, edge, near, viewRange, '#24312f')
+  terrain(ctx, width, height, horizon)
+  const road = ctx.createLinearGradient(0, horizon, 0, height)
+  road.addColorStop(0, '#4f5c6d')
+  road.addColorStop(.58, '#273240')
+  road.addColorStop(1, '#161f2a')
+  strip(-edge - .58, edge + .58, near, viewRange, '#324354')
+  strip(-edge - .23, edge + .23, near, viewRange, '#53616d')
+  strip(-edge, edge, near, viewRange, road)
   if (layout.up && layout.down) {
-    strip(centre - .06, centre + .06, near, viewRange, '#142322')
-    strip(centre - .09, centre - .06, near, viewRange, '#829890')
-    strip(centre + .06, centre + .09, near, viewRange, '#829890')
+    strip(centre - .06, centre + .06, near, viewRange, '#1b2533')
+    strip(centre - .09, centre - .06, near, viewRange, '#aa976f')
+    strip(centre + .06, centre + .09, near, viewRange, '#aa976f')
   }
   strip(-edge + .04, -edge + .09, near, viewRange, '#a4b5a3')
   strip(edge - .09, edge - .04, near, viewRange, '#a4b5a3')
@@ -114,22 +183,26 @@ export function drawDriverView(
     for (let boundary = left + 1; boundary < right; boundary++) {
       if (boundary === median) continue
       const x = boundary * heading * laneUnit
-      strip(x - .017, x + .017, from, to, '#829890')
+      strip(x - .017, x + .017, from, to, '#aebacc')
     }
     for (const side of [-1, 1]) {
-      const post = xAt(side * (edge + .2), from)
+      const post = xAt(side * (edge + .38), from)
       const y = yAt(from)
       const size = 6 * scaleAt(from)
-      ctx.fillStyle = '#95ab9c88'
+      ctx.fillStyle = '#acbfd0aa'
       ctx.fillRect(post, y - size, 2, size)
+      ctx.fillStyle = side > 0 ? '#86b7fc' : '#e3b67b'
+      ctx.fillRect(post - 1, y - size - 1, 4, 2)
     }
   }
 
-  const groundFog = ctx.createLinearGradient(0, horizon, 0, height)
-  groundFog.addColorStop(0, `rgba(164, 192, 181, ${.12 + haze * .47})`)
-  groundFog.addColorStop(.85, 'rgba(164, 192, 181, 0)')
+  const fogTop = Math.max(0, horizon - 24)
+  const groundFog = ctx.createLinearGradient(0, fogTop, 0, height)
+  groundFog.addColorStop(0, 'rgba(172, 190, 210, 0)')
+  groundFog.addColorStop((horizon - fogTop) / (height - fogTop), `rgba(172, 190, 210, ${.18 + haze * .49})`)
+  groundFog.addColorStop(.72, 'rgba(172, 190, 210, 0)')
   ctx.fillStyle = groundFog
-  ctx.fillRect(0, horizon, width, height - horizon)
+  ctx.fillRect(0, fogTop, width, height - fogTop)
 
   const visibleHazards = state.incidents.filter(incident => incident.status === 'confirmed' || incident.status === 'pending')
   for (const hazard of visibleHazards) {
@@ -160,7 +233,7 @@ export function drawDriverView(
     const alert = alertById.get(car.id)
     const hazard = hazardById.get(car.id)
     const signal = hazard ? colors[hazard.status === 'confirmed' ? 'red' : 'amber'] : alert ? colors[alert.level] : undefined
-    const color = paint[car.id] ?? (isEgo ? '#a1f0d0' : '#b3c4c0')
+    const color = paint[car.id] ?? (isEgo ? '#a7cafa' : '#b9c6d5')
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(size, size)
@@ -182,7 +255,7 @@ export function drawDriverView(
       const labelY = isEgo ? y + 23 : y - size * 46 - 7
       ctx.font = `${isEgo ? '700 12px' : '600 10px'} ui-monospace, monospace`
       const labelWidth = ctx.measureText(label).width
-      ctx.fillStyle = '#0d1a19ed'
+      ctx.fillStyle = '#111c2be8'
       ctx.beginPath()
       ctx.roundRect(x - labelWidth / 2 - 7, labelY - 8, labelWidth + 14, 16, 4)
       ctx.fill()
