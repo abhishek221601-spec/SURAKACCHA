@@ -156,6 +156,35 @@ i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-ra
   white-space: nowrap;
 }
 .track-bottom { inset: auto 0 0; padding: 10px 13px; background: linear-gradient(#0a151200, #0a1512f4); }
+.driver-hud {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  display: grid;
+  gap: 2px;
+  z-index: 1;
+  max-width: calc(100% - 22px);
+  padding: 9px 12px;
+  pointer-events: none;
+  border: 1px solid #6b9c8c7a;
+  border-radius: 9px;
+  background: #0e1d1cee;
+  font: .74rem var(--mono);
+}
+.driver-hud strong { font-size: clamp(1.7rem, 4vw, 2.6rem); color: #e5fff4; line-height: 1.1; letter-spacing: -.075em; }
+.driver-hud small { font-size: .77rem; letter-spacing: 0; color: var(--muted); }
+.camera-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 16px;
+  padding: 6px 13px;
+  border-top: 1px solid var(--line);
+  background: #182723;
+}
+.camera-setting { min-width: 0; font: .72rem var(--mono); color: var(--muted); }
+.camera-setting > span { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 5px; }
+.camera-setting strong { color: #e5fff4; }
+.camera-setting input { display: block; }
 .stage-foot { border-top: 1px solid var(--line); flex-wrap: wrap; }
 .legend { display: flex; gap: 9px; font: .72rem var(--mono); }
 .clock { font: .72rem var(--mono); color: var(--muted); }
@@ -183,6 +212,7 @@ i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-ra
   .stage-head, .stage-foot { padding-inline: 8px; }
   .stage-actions { gap: 3px; }
   .stage-actions > button { min-height: 33px; padding: 4px 7px; }
+  .segmented button { padding-inline: 5px; }
   .stage-head h2 { font-size: .93rem; }
   .lane-signs { padding-inline: 19%; font-size: .64rem; }
 }

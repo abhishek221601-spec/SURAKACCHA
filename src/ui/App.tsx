@@ -84,7 +84,9 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const cloud = useCloudAlerts(state, running)
   const [error, setError] = useState(false)
   const [selected, setSelected] = useState(() => scenario.vehicles[1]?.id ?? scenario.vehicles[0].id)
-  const [follow, setFollow] = useState(true)
+  const [camera, setCamera] = useState<'driver' | 'follow' | 'map'>('driver')
+  const [viewRange, setViewRange] = useState(550)
+  const [tilt, setTilt] = useState(6)
   const [spawnDirection, setSpawnDirection] = useState<Direction>('up')
   const [spawnSpeed, setSpawnSpeed] = useState(90)
   const nextId = useRef(1)
@@ -161,16 +163,24 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
           </div>
           <div className="stage-actions">
             <div className="segmented" role="group" aria-label="Camera">
-              <button aria-pressed={follow} onClick={() => setFollow(true)}>Follow</button>
-              <button aria-pressed={!follow} onClick={() => setFollow(false)}>Full road</button>
+              <button aria-pressed={camera === 'driver'} onClick={() => setCamera('driver')}>Driver</button>
+              <button aria-pressed={camera === 'follow'} onClick={() => setCamera('follow')}>Follow</button>
+              <button aria-pressed={camera === 'map'} onClick={() => setCamera('map')}>Full road</button>
             </div>
             <button className="primary" disabled={error} onClick={toggleRun}>{running ? 'Pause' : state.now ? 'Resume' : 'Start'}</button>
           </div>
         </div>
         <div className="road-field">
           <RoadCanvas state={state} alerts={alerts} selected={selected} running={running}
-            follow={follow} visibility={visibility} onSelect={setSelected} />
-          <div className="lane-signs" aria-hidden="true"><span>↑ UPBOUND</span><span>DOWNBOUND ↓</span></div>
+            driver={camera === 'driver'} follow={camera === 'follow'} viewRange={viewRange} tilt={tilt}
+            visibility={visibility} onSelect={setSelected} />
+          {camera === 'driver' ? <div className="driver-hud">
+            <span>{selected} <span className="muted">· {selectedVehicle?.direction === 'down' ? 'Downbound' : 'Upbound'}</span></span>
+            <strong>{selectedVehicle?.speedKmh ?? 0} <small>km/h</small></strong>
+            <span className={selectedAlert?.level ?? 'muted'}>
+              {selectedAlert ? `${selectedAlert.timeToHazardS.toFixed(1)} s to hazard` : 'No alert for this car'}
+            </span>
+          </div> : <div className="lane-signs" aria-hidden="true"><span>↑ UPBOUND</span><span>DOWNBOUND ↓</span></div>}
           <div className="track-bottom">
             <span className={selectedAlert?.level ?? 'muted'}>{selectedAlert
               ? `${selected} · ${selectedAlert.level.toUpperCase()} · ${selectedAlert.timeToHazardS.toFixed(1)} s · ${Math.round(selectedAlert.distanceM)} m`
@@ -178,6 +188,18 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
             <span>{(state.now / 1000).toFixed(1)} s</span>
           </div>
         </div>
+        {camera === 'driver' && <div className="camera-controls" aria-label="Driver camera adjustments">
+          <label className="camera-setting">
+            <span>View range <strong>{viewRange} m</strong></span>
+            <input type="range" min="250" max="1000" step="25" value={viewRange}
+              onChange={event => setViewRange(Number(event.target.value))} />
+          </label>
+          <label className="camera-setting">
+            <span>Camera tilt <strong>{tilt}°</strong></span>
+            <input type="range" min="-10" max="25" value={tilt}
+              onChange={event => setTilt(Number(event.target.value))} />
+          </label>
+        </div>}
         <div className="stage-foot">
           <div className="legend" aria-label="Alert thresholds">
             <span className="red"><i /> Red ≤ {ALERT_THRESHOLDS_S.red} s</span>

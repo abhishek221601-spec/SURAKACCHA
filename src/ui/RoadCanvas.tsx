@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Alert, Vehicle } from '../core/types'
 import { ROAD_M, STEP_MS, type Simulation } from '../sim/simulator'
+import { drawDriverView, type CarHit } from './driverView'
 
 const colors = { green: '#63e5b3', amber: '#ffcb70', red: '#ff707c' }
 const CAMERA_M = 850
@@ -9,12 +10,14 @@ type Props = {
   state: Simulation
   alerts: Alert[]
   selected: string
+  driver: boolean
   follow: boolean
+  viewRange: number
+  tilt: number
   running: boolean
   visibility: number
   onSelect: (id: string) => void
 }
-type Point = { id: string; x: number; y: number }
 
 function stripe(ctx: CanvasRenderingContext2D, x: number, h: number, color: string) {
   ctx.fillStyle = color
@@ -24,7 +27,7 @@ function stripe(ctx: CanvasRenderingContext2D, x: number, h: number, color: stri
 function drawRoad(
   ctx: CanvasRenderingContext2D, w: number, h: number, props: Props,
   positions: Map<string, number>,
-): Point[] {
+): CarHit[] {
   const { state, alerts, selected, follow, visibility } = props
   const middle = w / 2
   const roadWidth = Math.min(w * .6, 360)
@@ -113,7 +116,7 @@ function drawRoad(
   ctx.fillStyle = `rgba(163, 184, 180, ${haze})`
   ctx.fillRect(0, 0, w, h)
   const byId = new Map(alerts.map(alert => [alert.vehicleId, alert]))
-  const hits: Point[] = []
+  const hits: CarHit[] = []
   const labels: Record<Vehicle['direction'], number[]> = { up: [], down: [] }
   const drawOrder = [...state.vehicles].sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
   const size = Math.min(1, roadWidth / 240)
@@ -180,7 +183,7 @@ function drawRoad(
 export function RoadCanvas(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const current = useRef(props)
-  const hits = useRef<Point[]>([])
+  const hits = useRef<CarHit[]>([])
   const schedule = useRef(() => {})
   current.current = props
 
@@ -219,7 +222,8 @@ export function RoadCanvas(props: Props) {
         element.height = pixelHeight
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      hits.current = drawRoad(ctx, width, height, frame, rendered)
+      hits.current = frame.driver ? drawDriverView(ctx, width, height, frame, rendered)
+        : drawRoad(ctx, width, height, frame, rendered)
       if (progress < 1) request()
     }
     const request = () => {
@@ -238,12 +242,15 @@ export function RoadCanvas(props: Props) {
 
   useEffect(() => { schedule.current() }, [props])
 
-  return <canvas ref={canvas} className="road" aria-label="Portrait highway with moving simulated vehicles"
+  return <canvas ref={canvas} className="road" aria-label={props.driver
+    ? 'Driver visualization of the selected vehicle and surrounding simulated traffic'
+    : 'Portrait highway with moving simulated vehicles'}
     onClick={event => {
       const rect = event.currentTarget.getBoundingClientRect()
       const x = event.clientX - rect.left
       const y = event.clientY - rect.top
-      const hit = [...hits.current].reverse().find(point => Math.abs(point.x - x) < 16 && Math.abs(point.y - y) < 21)
+      const hit = [...hits.current].reverse().find(point => Math.abs(point.x - x) < (point.radiusX ?? 16) &&
+        Math.abs(point.y - y) < (point.radiusY ?? 21))
       if (hit) props.onSelect(hit.id)
     }} />
 }
