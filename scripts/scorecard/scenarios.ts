@@ -2,7 +2,7 @@ import { ADVISOR, TRUST } from '../../src/core/config'
 import { safeSpeedKmh } from '../../src/core/safeSpeed'
 import type { Alert, HazardLocation, Vehicle } from '../../src/core/types'
 import { advanceScenario, SCENARIOS, type Scenario } from '../../src/sim/scenarios'
-import { createSimulation, nearestAlerts, STEP_MS, type Simulation } from '../../src/sim/simulator'
+import { createSimulation, nearestAlerts, STEP_MS, TOLL_ZONE, type Simulation } from '../../src/sim/simulator'
 
 export const RUNS_PER_SCENARIO = 100
 
@@ -29,6 +29,7 @@ export type Trial = {
 
 const preset = SCENARIOS.find(scenario => scenario.id === 'sudden')!
 const fog = { ...preset, id: 'fog', name: 'Heavy fog' }
+const observationMs: Record<string, number> = { single: 5000, slow: 13_000, fog: 27_000 }
 
 export function createTrials(seed: number, runs = RUNS_PER_SCENARIO): Trial[] {
   const pick = seededRandom(seed)
@@ -36,13 +37,13 @@ export function createTrials(seed: number, runs = RUNS_PER_SCENARIO): Trial[] {
     const id = template.id
     const stopEvent = template.events.find(event => event.action.type === 'stop')
     const stopAtMs = stopEvent ? stopEvent.at + Math.floor(pick(-2, 3)) * STEP_MS : null
-    const positionM = id === 'toll' ? pick(2185, 2315) :
+    const positionM = id === 'toll' ? pick(TOLL_ZONE.fromM + 35, TOLL_ZONE.toM - 35) :
       id === 'opposite' ? pick(2450, 2520) : pick(1330, 1720)
     const stop = stopEvent ? { positionM, direction: template.vehicles[0].direction } : null
-    const gapRanges = id === 'clear'
+    const gapRanges: [number, number][] = id === 'clear'
       ? [[45, 65], [80, 105], [120, 150], [500, 570]]
       : [[70, 140], [230, 380], [400, 550]]
-    const gaps = template.vehicles.slice(1).map((_, i) => pick(...gapRanges[i] as [number, number]))
+    const gaps = template.vehicles.slice(1).map((_, i) => pick(...gapRanges[i]))
     const vehicles = template.vehicles.map((vehicle, i) => {
       const speedKmh = id === 'slow' && i === 0 ? pick(14, 28) :
         id === 'opposite' && i > 0 ? pick(40, 52) :
@@ -70,7 +71,7 @@ export function createTrials(seed: number, runs = RUNS_PER_SCENARIO): Trial[] {
     const expiryAt = id === 'sudden' ? confirmationAt! + TRUST.expiresAfterMs : null
     const endMs = clearanceAtMs !== null ? clearanceAtMs + 2000 :
       expiryAt !== null ? expiryAt + 2000 :
-      (stopAtMs ?? 0) + ({ single: 5000, slow: 13_000, fog: 27_000 }[id] ?? 22_000)
+      (stopAtMs ?? 0) + (observationMs[id] ?? 22_000)
     const expectedAlert = id === 'sudden' || id === 'clear' || id === 'fog'
     return {
       run: index + 1,

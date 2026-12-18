@@ -16,6 +16,21 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks the TypeScript and creates the production site in `dist/`.
 
+## Reproduce the scorecard
+
+Run this from the project folder. Enter a device model and a short network description. Leave out names, hostnames, IP addresses, and locations. Omitting those two options leaves fill-in fields in both reports.
+
+```sh
+npm test
+npm run scorecard -- --seed 207 --device "device model" --network "offline or connection type"
+```
+
+Open `results/scorecard.md` for the tables and `results/scorecard.json` for the inputs and measurements from individual trials. The command regenerates both files with one UTC timestamp. Reuse the seed to reproduce simulation inputs and outcomes. Computation and network timings vary with the execution. Generated reports are Git-ignored.
+
+The scenario runner jitters the scripted event times by whole simulation ticks and randomizes vehicle positions, gaps, and moving speeds. The moving truck keeps its intentionally lower speed. The single-report case ends before a second distinct report or the sustained-stop threshold. The sudden-stop case runs long enough to check expiry, and the fog case checks the advisor alongside alerts.
+
+Optional cloud timing uses the deployed demo endpoint in `amplify_outputs.json`. AppSync and Lambda can incur charges. Review pricing first and add `--cloud` to the command only when you intend to send traffic. The script sends at most 15 sequential queries, writes zero DynamoDB rows, and stops on the first error. [AppSync pricing](https://aws.amazon.com/appsync/pricing/) · [Lambda pricing](https://aws.amazon.com/lambda/pricing/)
+
 ## Demo
 
 Choose **Sudden stop** and press **Start**. Watch the pending marker become confirmed and the following cars show a distance and time to hazard. Try changing visibility, then choose **All-clear** to see the marker disappear after three qualifying passes.

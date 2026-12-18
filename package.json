@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "loadtest": "esbuild scripts/loadtest.ts --bundle --platform=node --format=esm --packages=external --outfile=.amplify/loadtest.mjs && node .amplify/loadtest.mjs"
+    "loadtest": "esbuild scripts/loadtest.ts --bundle --platform=node --format=esm --packages=external --outfile=.amplify/loadtest.mjs && node .amplify/loadtest.mjs",
+    "scorecard": "esbuild scripts/scorecard.ts --bundle --platform=node --format=esm --outfile=.amplify/scorecard.mjs && node .amplify/scorecard.mjs"
   },
   "dependencies": {
     "aws-amplify": "^6.22.3",

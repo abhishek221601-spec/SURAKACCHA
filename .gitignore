@@ -7,3 +7,5 @@ amplify_outputs.*
 .amplify/
 cdk.out/
 .npm/
+/results/scorecard.md
+/results/scorecard.json
