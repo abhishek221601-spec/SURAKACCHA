@@ -43,6 +43,7 @@ button:disabled { opacity: .48; cursor: default; }
 button.primary { font-weight: 750; background: var(--green); color: #122522; border-color: var(--green); min-width: 80px; }
 .readouts { background: #131d26; border-block: 1px solid var(--line); padding: 9px 18px; font-size: .86rem; }
 .clock { color: var(--muted); text-align: right; }
+.cloud-readouts { border-top: 0; flex-wrap: wrap; gap: 4px 16px; }
 .hazard, .red, .error { color: var(--red); }
 .amber { color: var(--amber); }
 .green { color: var(--green); }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ADVISOR, ALERT_THRESHOLDS_S } from '../core/config'
 import { safeSpeedKmh } from '../core/safeSpeed'
 import type { Alert } from '../core/types'
@@ -7,12 +7,13 @@ import { createSimulation, makeVehicle, nearestAlerts, STEP_MS, type Action, typ
 import { SimulationSession } from '../store/session'
 import { InMemoryStore } from '../store/store'
 import { RoadCanvas } from './RoadCanvas'
+import { useCloudAlerts } from './useCloudAlerts'
 import './style.css'
 
 function measureAlerts(state: Simulation) {
   const start = performance.now()
   const alerts = nearestAlerts(state)
-  return { state, alerts, duration: performance.now() - start }
+  return { alerts, duration: performance.now() - start }
 }
 
 function App() {
@@ -56,13 +57,17 @@ type ViewProps = {
 
 function SimulationView({ scenario, voice, setVoice, visibility, setVisibility, reset, choose }: ViewProps) {
   const [session] = useState(() => new SimulationSession(new InMemoryStore(), scenario))
-  const [{ state, alerts, duration }, setFrame] = useState(() => measureAlerts(createSimulation(scenario.vehicles)))
+  const [state, setState] = useState(() => createSimulation(scenario.vehicles))
   const [running, setRunning] = useState(false)
+  const cloud = useCloudAlerts(state, running)
   const [error, setError] = useState(false)
   const [selected, setSelected] = useState(scenario.vehicles[0].id)
   const nextId = useRef(1)
   const spoken = useRef<Alert['level'] | undefined>(undefined)
   const active = state.incidents.find(item => item.status === 'confirmed')
+  const cloudSample = running && cloud.mode === 'cloud' ? cloud.sample : undefined
+  const local = useMemo(() => cloudSample ? undefined : measureAlerts(state), [cloudSample, state])
+  const alerts = cloudSample && active ? cloudSample.alerts : local?.alerts ?? []
   const latest = state.incidents.at(-1)
   const selectedVehicle = state.vehicles.find(car => car.id === selected)
   const strongest = alerts.reduce<Alert | undefined>((best, alert) =>
@@ -77,7 +82,7 @@ function SimulationView({ scenario, voice, setVoice, visibility, setVisibility, 
       try {
         const next = await session.update()
         if (cancelled) return
-        setFrame(current => next.now < current.state.now ? current : measureAlerts(next))
+        setState(current => next.now < current.now ? current : next)
         timer = window.setTimeout(tick, STEP_MS)
       } catch {
         if (!cancelled) { setError(true); setRunning(false) }
@@ -113,7 +118,7 @@ function SimulationView({ scenario, voice, setVoice, visibility, setVisibility, 
   async function send(action: Action) {
     try {
       const next = await session.update(action)
-      setFrame(current => next.now < current.state.now ? current : measureAlerts(next))
+      setState(current => next.now < current.now ? current : next)
     } catch {
       setError(true)
       setRunning(false)
@@ -148,7 +153,20 @@ function SimulationView({ scenario, voice, setVoice, visibility, setVisibility, 
           </div>
           <div className="readouts">
             <span role="status" className={active ? 'hazard' : ''}>{status}</span>
-            <span className="clock">{(state.now / 1000).toFixed(1)} s · {duration.toFixed(3)} ms calc</span>
+            <span className="clock">{(state.now / 1000).toFixed(1)} s simulation</span>
+          </div>
+          <div className="readouts cloud-readouts">
+            <span role="status" className={cloud.mode === 'offline' ? 'amber' : undefined}>
+              {cloud.mode === 'cloud' ? (running ? 'Cloud mode' : 'Cloud paused · Using local alerts') :
+                cloud.mode === 'offline' ? 'Offline mode · AWS unavailable. Using local alerts.' :
+                cloud.mode === 'connecting' ? (running ? 'Connecting to AWS · Using local alerts' : 'Cloud ready when running') :
+                'Local mode'}
+            </span>
+            <span className="clock">
+              {cloud.mode === 'cloud'
+                ? `Server calc ${cloud.sample.calculationMs.toFixed(3)} ms · RTT ${cloud.sample.roundTripMs.toFixed(1)} ms · Sample ${(cloud.sample.simulationTime / 1000).toFixed(1)} s`
+                : `Local calc ${(local?.duration ?? 0).toFixed(3)} ms`}
+            </span>
           </div>
           <RoadCanvas state={state} alerts={alerts} selected={selected} />
           <div className="legend">
