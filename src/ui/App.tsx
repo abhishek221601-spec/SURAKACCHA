@@ -9,7 +9,13 @@ import { InMemoryStore } from '../store/store'
 import { RoadCanvas } from './RoadCanvas'
 import { useCloudAlerts } from './useCloudAlerts'
 import { useWarningSignals, type SignalSettings } from './useWarningSignals'
+import { translate, type Language } from './language'
+import { CAR_COLORS, DEFAULT_LAYOUT, type CarColor, type RoadLayout } from './roadLayout'
+import { RoadSettings } from './RoadSettings'
 import './style.css'
+
+const levelName = { green: 'Green', amber: 'Amber', red: 'Red' }
+const colorNames = ['Mint', 'Blue', 'Violet', 'Gold', 'Pink', 'Silver']
 
 function measureAlerts(state: Simulation) {
   const start = performance.now()
@@ -24,7 +30,17 @@ function App() {
   const [signals, setSignals] = useState<SignalSettings>({ sound: true, vibration: false, voice: true })
   const [fullscreen, setFullscreen] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [language, setLanguage] = useState<Language>(() => {
+    try { return localStorage.getItem('rukaa-language') === 'hi' ? 'hi' : 'en' } catch { return 'en' }
+  })
+  const [layout, setLayout] = useState<RoadLayout>(DEFAULT_LAYOUT)
+  const t = useMemo(() => translate(language), [language])
   const root = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    document.documentElement.lang = language
+    try { localStorage.setItem('rukaa-language', language) } catch { /* Storage can be unavailable. */ }
+  }, [language])
 
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement === root.current)
@@ -55,13 +71,17 @@ function App() {
   return <div ref={root} className={expanded ? 'shell expanded' : 'shell'}>
     <header className="masthead">
       <h1 className="brand"><span className="sign" aria-hidden="true">!</span> <span>Rukaa Aage</span></h1>
-      <span className="mode"><i /> SIMULATION</span>
+      <span className="mode"><i /> {t('Simulation')}</span>
+      <select className="language-select" aria-label={t('Language')} value={language}
+        onChange={event => setLanguage(event.target.value === 'hi' ? 'hi' : 'en')}>
+        <option lang="en" value="en">English</option><option lang="hi" value="hi">हिन्दी</option>
+      </select>
       <button className="fullscreen" aria-pressed={fullscreen || expanded} onClick={() => void toggleFullscreen()}>
-        <span aria-hidden="true">⛶</span> {fullscreen || expanded ? 'Exit full screen' : 'Full screen'}
+        <span aria-hidden="true">⛶</span> {t(fullscreen || expanded ? 'Exit full screen' : 'Full screen')}
       </button>
     </header>
     <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
-      visibility={visibility} setVisibility={setVisibility}
+      visibility={visibility} setVisibility={setVisibility} language={language} layout={layout} setLayout={setLayout}
       reset={() => setRun(value => value + 1)}
       choose={next => { setScenario(next); setRun(value => value + 1) }} />
   </div>
@@ -73,32 +93,42 @@ type ViewProps = {
   setSignals: (options: SignalSettings) => void
   visibility: number
   setVisibility: (metres: number) => void
+  language: Language
+  layout: RoadLayout
+  setLayout: (layout: RoadLayout) => void
   reset: () => void
   choose: (scenario: Scenario) => void
 }
 
-function SimulationView({ scenario, signals, setSignals, visibility, setVisibility, reset, choose }: ViewProps) {
+function SimulationView({ scenario, signals, setSignals, visibility, setVisibility, language, layout, setLayout, reset, choose }: ViewProps) {
+  const t = useMemo(() => translate(language), [language])
   const [session] = useState(() => new SimulationSession(new InMemoryStore(), scenario))
   const [state, setState] = useState(() => createSimulation(scenario.vehicles))
   const [running, setRunning] = useState(false)
   const cloud = useCloudAlerts(state, running)
   const [error, setError] = useState(false)
-  const [selected, setSelected] = useState(() => scenario.vehicles[1]?.id ?? scenario.vehicles[0].id)
-  const [camera, setCamera] = useState<'driver' | 'follow' | 'map'>('driver')
+  const [selectedId, setSelected] = useState(() => scenario.vehicles[1]?.id ?? scenario.vehicles[0].id)
+  const [camera, setCamera] = useState<'driver' | 'chase' | 'follow' | 'map'>('driver')
+  const [paint, setPaint] = useState<Partial<Record<string, CarColor>>>({})
   const [viewRange, setViewRange] = useState(550)
   const [tilt, setTilt] = useState(6)
   const [spawnDirection, setSpawnDirection] = useState<Direction>('up')
   const [spawnSpeed, setSpawnSpeed] = useState(90)
   const nextId = useRef(1)
   const resumeSpeeds = useRef(new Map<string, number>())
-  const active = state.incidents.some(item => item.status === 'confirmed')
+  const visibleVehicles = state.vehicles.filter(car => layout[car.direction])
+  const selectedVehicle = visibleVehicles.find(car => car.id === selectedId) ?? visibleVehicles[0]
+  const selected = selectedVehicle?.id ?? ''
+  const shownDirection = layout[spawnDirection] ? spawnDirection : layout.up ? 'up' : 'down'
+  const latest = [...state.incidents].reverse().find(item => layout[item.direction])
+  const active = state.incidents.some(item => layout[item.direction] && item.status === 'confirmed')
   const cloudSample = running && cloud.mode === 'cloud' ? cloud.sample : undefined
   const local = useMemo(() => cloudSample ? undefined : measureAlerts(state), [cloudSample, state])
-  const alerts = cloudSample && active ? cloudSample.alerts : local?.alerts ?? []
+  const allAlerts = cloudSample ? cloudSample.alerts : local?.alerts ?? []
+  const alerts = active ? allAlerts.filter(alert => visibleVehicles.some(car => car.id === alert.vehicleId)) : []
   const selectedAlert = alerts.find(alert => alert.vehicleId === selected)
-  const selectedVehicle = state.vehicles.find(car => car.id === selected)
-  const latest = state.incidents.at(-1)
-  const warning = useWarningSignals(alerts, running, signals)
+  const warning = useWarningSignals(alerts, running, signals, language)
+  const perspective = camera === 'driver' || camera === 'chase'
 
   useEffect(() => {
     if (!running) return
@@ -136,9 +166,9 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
 
   function addVehicle() {
     const id = `Car +${nextId.current++}`
-    const edge = spawnDirection === 'up' ? 0 : ROAD_M
+    const edge = shownDirection === 'up' ? 0 : ROAD_M
     setSelected(id)
-    void send({ type: 'add', vehicle: makeVehicle(id, edge, spawnSpeed, spawnDirection) })
+    void send({ type: 'add', vehicle: makeVehicle(id, edge, spawnSpeed, shownDirection) })
   }
 
   function toggleRun() {
@@ -153,153 +183,170 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
 
   return (
     <main className="grid">
-      <section className="stage panel" aria-label="Highway simulator">
+      <section className="stage panel" aria-label={t('Highway simulator')}>
         <div className="stage-head">
           <div>
-            <h2>Highway simulator</h2>
+            <h2>{t('Highway simulator')}</h2>
             <span className={'track-status ' + (active ? 'red' : latest?.status === 'pending' ? 'amber' : 'green')}>
-              <i /> <span role="status">{status}</span>
+              <i /> <span role="status">{t(status)}</span>
             </span>
           </div>
           <div className="stage-actions">
-            <div className="segmented" role="group" aria-label="Camera">
-              <button aria-pressed={camera === 'driver'} onClick={() => setCamera('driver')}>Driver</button>
-              <button aria-pressed={camera === 'follow'} onClick={() => setCamera('follow')}>Follow</button>
-              <button aria-pressed={camera === 'map'} onClick={() => setCamera('map')}>Full road</button>
+            <div className="segmented" role="group" aria-label={t('Camera')}>
+              <button aria-pressed={camera === 'driver'} onClick={() => setCamera('driver')}>{t('Driver')}</button>
+              <button aria-pressed={camera === 'chase'} onClick={() => setCamera('chase')}>{t('Chase')}</button>
+              <button aria-pressed={camera === 'follow'} onClick={() => setCamera('follow')}>{t('Follow')}</button>
+              <button aria-pressed={camera === 'map'} onClick={() => setCamera('map')}>{t('Full road')}</button>
             </div>
-            <button className="primary" disabled={error} onClick={toggleRun}>{running ? 'Pause' : state.now ? 'Resume' : 'Start'}</button>
+            <button className="primary" disabled={error} onClick={toggleRun}>{t(running ? 'Pause' : state.now ? 'Resume' : 'Start')}</button>
           </div>
         </div>
         <div className="road-field">
           <RoadCanvas state={state} alerts={alerts} selected={selected} running={running}
-            driver={camera === 'driver'} follow={camera === 'follow'} viewRange={viewRange} tilt={tilt}
-            visibility={visibility} onSelect={setSelected} />
-          {camera === 'driver' ? <div className="driver-hud">
-            <span>{selected} <span className="muted">· {selectedVehicle?.direction === 'down' ? 'Downbound' : 'Upbound'}</span></span>
+            driver={perspective} chase={camera === 'chase'} follow={camera === 'follow'} viewRange={viewRange} tilt={tilt}
+            visibility={visibility} layout={layout} paint={paint} t={t} onSelect={setSelected} />
+          {perspective && selectedVehicle && <div className="driver-hud">
+            <span>{selected} <span className="muted">· {t(selectedVehicle.direction === 'down' ? 'Downbound' : 'Upbound')}</span></span>
             <strong>{selectedVehicle?.speedKmh ?? 0} <small>km/h</small></strong>
             <span className={selectedAlert?.level ?? 'muted'}>
-              {selectedAlert ? `${selectedAlert.timeToHazardS.toFixed(1)} s to hazard` : 'No alert for this car'}
+              {selectedAlert ? `${selectedAlert.timeToHazardS.toFixed(1)} ${t('s to hazard')}` : t('No alert for this car')}
             </span>
-          </div> : <div className="lane-signs" aria-hidden="true"><span>↑ UPBOUND</span><span>DOWNBOUND ↓</span></div>}
+          </div>}
+          {!perspective && <div className="lane-signs" aria-hidden="true">
+            <span>{layout.up ? `↑ ${t('Upbound')}` : ''}</span><span>{layout.down ? `${t('Downbound')} ↓` : ''}</span>
+          </div>}
           <div className="track-bottom">
             <span className={selectedAlert?.level ?? 'muted'}>{selectedAlert
-              ? `${selected} · ${selectedAlert.level.toUpperCase()} · ${selectedAlert.timeToHazardS.toFixed(1)} s · ${Math.round(selectedAlert.distanceM)} m`
-              : `${selected} · No alert`}</span>
+              ? `${selected} · ${t(levelName[selectedAlert.level])} · ${selectedAlert.timeToHazardS.toFixed(1)} s · ${Math.round(selectedAlert.distanceM)} m`
+              : selected ? `${selected} · ${t('No alert')}` : t('No vehicles in open lanes')}</span>
             <span>{(state.now / 1000).toFixed(1)} s</span>
           </div>
         </div>
-        {camera === 'driver' && <div className="camera-controls" aria-label="Driver camera adjustments">
+        {perspective && <div className="camera-controls" aria-label={t('Driver camera adjustments')}>
           <label className="camera-setting">
-            <span>View range <strong>{viewRange} m</strong></span>
+            <span>{t('View range')} <strong>{viewRange} m</strong></span>
             <input type="range" min="250" max="1000" step="25" value={viewRange}
               onChange={event => setViewRange(Number(event.target.value))} />
           </label>
           <label className="camera-setting">
-            <span>Camera tilt <strong>{tilt}°</strong></span>
+            <span>{t('Camera tilt')} <strong>{tilt}°</strong></span>
             <input type="range" min="-10" max="25" value={tilt}
               onChange={event => setTilt(Number(event.target.value))} />
           </label>
         </div>}
         <div className="stage-foot">
-          <div className="legend" aria-label="Alert thresholds">
-            <span className="red"><i /> Red ≤ {ALERT_THRESHOLDS_S.red} s</span>
-            <span className="amber"><i /> Amber ≤ {ALERT_THRESHOLDS_S.amber} s</span>
-            <span className="green"><i /> Green &gt; {ALERT_THRESHOLDS_S.amber} s</span>
+          <div className="legend" aria-label={t('Alert thresholds')}>
+            <span className="red"><i /> {t('Red')} ≤ {ALERT_THRESHOLDS_S.red} s</span>
+            <span className="amber"><i /> {t('Amber')} ≤ {ALERT_THRESHOLDS_S.amber} s</span>
+            <span className="green"><i /> {t('Green')} &gt; {ALERT_THRESHOLDS_S.amber} s</span>
           </div>
-          <span className="clock" title="Alert calculation time">
-            {cloudSample ? `${cloudSample.calculationMs.toFixed(3)} ms server · ${cloudSample.roundTripMs.toFixed(1)} ms RTT`
-              : `${(local?.duration ?? 0).toFixed(3)} ms local`}
+          <span className="clock" title={t('Alert calculation time')}>
+            {cloudSample ? `${cloudSample.calculationMs.toFixed(3)} ms ${t('server')} · ${cloudSample.roundTripMs.toFixed(1)} ms ${t('RTT')}`
+              : `${(local?.duration ?? 0).toFixed(3)} ms ${t('local')}`}
           </span>
         </div>
       </section>
       <aside className="controls-column">
         <section className="panel instrument">
-          <h2>Session</h2>
-          <label className="field">Scenario
+          <h2>{t('Session')}</h2>
+          <label className="field">{t('Scenario')}
             <select value={scenario.id} onChange={event => {
               const next = SCENARIOS.find(item => item.id === event.target.value)
               if (next) choose(next)
             }}>
-              {SCENARIOS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {SCENARIOS.map(item => <option key={item.id} value={item.id}>{t(item.name)}</option>)}
             </select>
           </label>
           <div className="button-row">
-            <button onClick={reset}>Reset</button>
+            <button onClick={reset}>{t('Reset')}</button>
           </div>
-          <p className="scenario-note">{scenario.expected}</p>
-          {error && <p role="alert" className="red">Storage error. Reset to start a new run.</p>}
+          <p className="scenario-note">{t(scenario.expected)}</p>
+          {error && <p role="alert" className="red">{t('Storage error. Reset to start a new run.')}</p>}
           <p className="session-mode" role="status">
-            {cloud.mode === 'offline' ? 'Offline mode · local alerts' :
+            {t(cloud.mode === 'offline' ? 'Offline mode · local alerts' :
               cloud.mode === 'cloud' ? (running ? 'Cloud mode' : 'Cloud paused') :
-              cloud.mode === 'connecting' ? (running ? 'Connecting to AWS' : 'Cloud ready') : 'Local mode'}
+              cloud.mode === 'connecting' ? (running ? 'Connecting to AWS' : 'Cloud ready') : 'Local mode')}
           </p>
         </section>
         <section className="panel instrument">
-          <h2>Vehicle controls</h2>
-          <label className="field">Selected vehicle
-            <select value={selected} onChange={event => setSelected(event.target.value)}>
-              {state.vehicles.map(car => <option key={car.id} value={car.id}>{car.id}</option>)}
+          <h2>{t('Vehicle controls')}</h2>
+          <label className="field">{t('Selected vehicle')}
+            <select value={selected} disabled={!selected} onChange={event => setSelected(event.target.value)}>
+              {!selected && <option value="">{t('No vehicles in open lanes')}</option>}
+              {visibleVehicles.map(car => <option key={car.id} value={car.id}>{car.id}</option>)}
             </select>
           </label>
           <div className="speed-control">
-            <button aria-label="Decrease vehicle speed" disabled={error || !selectedVehicle?.speedKmh}
+            <button aria-label={t('Decrease vehicle speed')} disabled={error || !selectedVehicle?.speedKmh}
               onClick={() => changeSpeed((selectedVehicle?.speedKmh ?? 0) - 10)}>−</button>
             <div className="vehicle-speed">{selectedVehicle?.speedKmh ?? 0} <small>km/h</small></div>
-            <button aria-label="Increase vehicle speed" disabled={error || !selectedVehicle || selectedVehicle.speedKmh >= 160}
+            <button aria-label={t('Increase vehicle speed')} disabled={error || !selectedVehicle || selectedVehicle.speedKmh >= 160}
               onClick={() => changeSpeed((selectedVehicle?.speedKmh ?? 0) + 10)}>+</button>
           </div>
           <button className={selectedVehicle?.speedKmh ? 'brake wide' : 'wide'} disabled={error || !selectedVehicle}
             onClick={() => changeSpeed(selectedVehicle?.speedKmh ? 0 : resumeSpeeds.current.get(selected) ?? 60)}>
-            {selectedVehicle?.speedKmh ? 'Brake to stop' : 'Move vehicle'}
+            {t(selectedVehicle?.speedKmh ? 'Brake to stop' : 'Move vehicle')}
           </button>
+          {selected && <fieldset className="paint">
+            <legend>{t('Car paint')}</legend>
+            {[undefined, ...CAR_COLORS].map((color, index) => <button key={color ?? 'default'}
+              className="paint-chip" aria-pressed={paint[selected] === color}
+              aria-label={t(index ? colorNames[index - 1] : 'Default paint')}
+              title={t(index ? colorNames[index - 1] : 'Default paint')}
+              style={{ background: color ?? '#485b54' }} onClick={() => setPaint(current => ({ ...current, [selected]: color }))}>
+              {!color && <span aria-hidden="true">↺</span>}
+            </button>)}
+          </fieldset>}
           <div className="spawn">
-            <label className="field">New vehicle direction
-              <select value={spawnDirection} onChange={event => setSpawnDirection(event.target.value === 'up' ? 'up' : 'down')}>
-                <option value="up">Upbound ↑</option><option value="down">Downbound ↓</option>
+            <label className="field">{t('New vehicle direction')}
+              <select value={shownDirection} onChange={event => setSpawnDirection(event.target.value === 'up' ? 'up' : 'down')}>
+                <option value="up" disabled={!layout.up}>{t('Upbound')} ↑</option>
+                <option value="down" disabled={!layout.down}>{t('Downbound')} ↓</option>
               </select>
             </label>
-            <label className="slider-label" htmlFor="spawn-speed">Starting speed <strong>{spawnSpeed} km/h</strong></label>
+            <label className="slider-label" htmlFor="spawn-speed">{t('Starting speed')} <strong>{spawnSpeed} km/h</strong></label>
             <input id="spawn-speed" type="range" min="20" max="160" step="5" value={spawnSpeed}
               onChange={event => setSpawnSpeed(Number(event.target.value))} />
-            <button className="wide" disabled={error} onClick={addVehicle}>Add vehicle</button>
+            <button className="wide" disabled={error} onClick={addVehicle}>{t('Add vehicle')}</button>
           </div>
         </section>
       </aside>
       <aside className="telemetry">
         <section className="panel instrument">
-          <h2>Fog speed advisor</h2>
+          <h2>{t('Fog speed advisor')}</h2>
           <div className="advisor-speed">{safeSpeedKmh(visibility).toFixed(1)} <small>km/h</small></div>
-          <label className="slider-label" htmlFor="visibility">Visibility <strong>{visibility} m</strong></label>
+          <label className="slider-label" htmlFor="visibility">{t('Visibility')} <strong>{visibility} m</strong></label>
           <input id="visibility" type="range" min="20" max="500" value={visibility}
             onChange={event => setVisibility(Number(event.target.value))} />
-          <p className="assumptions">Reaction {ADVISOR.reactionS} s · friction {ADVISOR.friction}.<br />
-            Assumptions, advisory only, not a legal speed limit.</p>
+          <p className="assumptions">{t('Reaction')} {ADVISOR.reactionS} s · {t('friction')} {ADVISOR.friction}.<br />
+            {t('Assumptions, advisory only, not a legal speed limit.')}</p>
         </section>
+        <RoadSettings layout={layout} onLayout={setLayout} t={t} />
         <section className="panel instrument signals">
-          <h2>Alert feedback</h2>
+          <h2>{t('Alert feedback')}</h2>
           <label><input type="checkbox" checked={signals.sound} onChange={event => {
             if (event.target.checked) {
               setSignals({ ...signals, sound: true })
               void warning.unlockSound(true)?.catch(() => {})
             } else setSignals({ ...signals, sound: false })
-          }} /> Warning sound</label>
+          }} /> {t('Warning sound')}</label>
           <label><input type="checkbox" checked={signals.vibration} disabled={!warning.canVibrate}
             onChange={event => setSignals({ ...signals, vibration: event.target.checked })} />
-            {warning.canVibrate ? 'Vibration' : 'Vibration unavailable'}</label>
+            {t(warning.canVibrate ? 'Vibration' : 'Vibration unavailable')}</label>
           <label><input type="checkbox" checked={signals.voice}
-            onChange={event => setSignals({ ...signals, voice: event.target.checked })} /> Hindi voice</label>
-          <button disabled={!signals.sound && !signals.vibration} onClick={warning.testSignals}>Test feedback</button>
+            onChange={event => setSignals({ ...signals, voice: event.target.checked })} /> {t('Spoken alerts')}</label>
+          <button disabled={!signals.sound && !signals.vibration} onClick={warning.testSignals}>{t('Test feedback')}</button>
         </section>
         <section className="panel instrument fleet">
-          <h2>Live vehicles <span>{state.vehicles.length}</span></h2>
-          <ul aria-label="Vehicle status">
-            {state.vehicles.map(car => {
+          <h2>{t('Live vehicles')} <span>{visibleVehicles.length}</span></h2>
+          <ul aria-label={t('Vehicle status')}>
+            {visibleVehicles.map(car => {
               const alert = alerts.find(item => item.vehicleId === car.id)
               return <li key={car.id}>
                 <button className="vehicle-row" aria-pressed={car.id === selected} onClick={() => setSelected(car.id)}>
                   <span><b>{car.id}</b><small>{car.direction === 'up' ? '↑' : '↓'} {car.speedKmh} km/h</small></span>
                   <span className={alert?.level ?? 'muted'}>{alert ? <><b>{alert.timeToHazardS.toFixed(1)} s</b><small>{Math.round(alert.distanceM)} m</small></>
-                    : car.speedKmh ? '—' : 'Stopped'}</span>
+                    : car.speedKmh ? '—' : t('Stopped')}</span>
                 </button>
               </li>
             })}

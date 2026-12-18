@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { Alert, Vehicle } from '../core/types'
 import { ROAD_M, STEP_MS, type Simulation } from '../sim/simulator'
 import { drawDriverView, type CarHit } from './driverView'
+import { lanePosition, roadBounds, type CarColor, type RoadLayout } from './roadLayout'
+import type { Translate } from './language'
 
 const colors = { green: '#63e5b3', amber: '#ffcb70', red: '#ff707c' }
 const CAMERA_M = 850
@@ -11,11 +13,15 @@ type Props = {
   alerts: Alert[]
   selected: string
   driver: boolean
+  chase: boolean
   follow: boolean
   viewRange: number
   tilt: number
   running: boolean
   visibility: number
+  layout: RoadLayout
+  paint: Partial<Record<string, CarColor>>
+  t: Translate
   onSelect: (id: string) => void
 }
 
@@ -28,7 +34,7 @@ function drawRoad(
   ctx: CanvasRenderingContext2D, w: number, h: number, props: Props,
   positions: Map<string, number>,
 ): CarHit[] {
-  const { state, alerts, selected, follow, visibility } = props
+  const { state, alerts, selected, follow, visibility, layout, paint, t } = props
   const middle = w / 2
   const roadWidth = Math.min(w * .6, 360)
   const left = middle - roadWidth / 2
@@ -37,8 +43,10 @@ function drawRoad(
   const focus = positions.get(selected) ?? ROAD_M / 2
   const origin = Math.min(ROAD_M - span, Math.max(0, focus - span / 2))
   const yAt = (m: number) => h - (m - origin) * h / span
-  const laneCenter = { up: middle - roadWidth / 4, down: middle + roadWidth / 4 }
-  const laneWidth = roadWidth / 2 - 8
+  const { left: first, median, right: last } = roadBounds(layout)
+  const laneWidth = roadWidth / (last - first)
+  const atX = (lane: number) => middle + lane * laneWidth
+  const bands = { up: [first, median], down: [median, last] }
   ctx.clearRect(0, 0, w, h)
   ctx.fillStyle = '#13261f'
   ctx.fillRect(0, 0, w, h)
@@ -64,12 +72,17 @@ function drawRoad(
   ctx.fillRect(left - 6, 0, roadWidth + 12, h)
   ctx.fillStyle = '#20282d'
   ctx.fillRect(left, 0, roadWidth, h)
-  ctx.fillStyle = '#111b18'
-  ctx.fillRect(middle - 7, 0, 14, h)
-  for (const x of [left + 4, middle - 9, middle + 8, right - 5]) stripe(ctx, x, h, '#aaa886')
+  if (layout.up && layout.down) {
+    ctx.fillStyle = '#111b18'
+    ctx.fillRect(atX(median) - 3, 0, 6, h)
+    for (const x of [atX(median) - 4, atX(median) + 3]) stripe(ctx, x, h, '#aaa886')
+  }
+  for (const x of [left + 4, right - 5]) stripe(ctx, x, h, '#aaa886')
   ctx.fillStyle = '#687478'
   for (let m = Math.floor(origin / 36) * 36; m <= origin + span + 36; m += 36) {
-    for (const x of Object.values(laneCenter)) ctx.fillRect(x, yAt(m), 1, Math.max(2, 14 * h / span))
+    for (let boundary = first + 1; boundary < last; boundary++) {
+      if (boundary !== median) ctx.fillRect(atX(boundary), yAt(m), 1, Math.max(2, 14 * h / span))
+    }
   }
 
   ctx.font = '600 10px ui-monospace, monospace'
@@ -79,15 +92,17 @@ function drawRoad(
     const height = yAt(zone.fromM) - top
     const directions = zone.direction ? [zone.direction] : ['up', 'down'] as const
     for (const direction of directions) {
-      const x = laneCenter[direction] - laneWidth / 2
+      if (!layout[direction]) continue
+      const x = atX(bands[direction][0])
+      const width = laneWidth * layout[direction]
       ctx.fillStyle = '#cf9d341a'
-      ctx.fillRect(x, top, laneWidth, height)
+      ctx.fillRect(x, top, width, height)
       ctx.strokeStyle = '#9e7639'
-      ctx.strokeRect(x, top, laneWidth, height)
+      ctx.strokeRect(x, top, width, height)
     }
     ctx.fillStyle = '#e6ba72'
     ctx.textAlign = 'center'
-    ctx.fillText('TOLL ZONE', middle, top + height / 2)
+    ctx.fillText(t('Toll zone'), middle, top + height / 2)
   }
   ctx.textAlign = 'center'
   for (let m = Math.ceil(origin / 250) * 250; m <= origin + span; m += 250) {
@@ -101,15 +116,17 @@ function drawRoad(
 
   for (const incident of state.incidents) {
     if (incident.status !== 'confirmed' && incident.status !== 'pending') continue
-    const x = laneCenter[incident.direction]
+    if (!layout[incident.direction]) continue
+    const x = atX(bands[incident.direction][0])
+    const width = laneWidth * layout[incident.direction]
     const y = yAt(incident.positionM)
     const tone = incident.status === 'confirmed' ? colors.red : colors.amber
     ctx.fillStyle = tone + '30'
-    ctx.fillRect(x - laneWidth / 2, y - 10, laneWidth, 20)
+    ctx.fillRect(x, y - 10, width, 20)
     ctx.fillStyle = tone
-    ctx.fillRect(x - laneWidth / 2, y - 1, laneWidth, 2)
+    ctx.fillRect(x, y - 1, width, 2)
     ctx.textAlign = 'center'
-    ctx.fillText(incident.status === 'confirmed' ? 'HAZARD' : 'PENDING', x, y - 24)
+    ctx.fillText(t(incident.status === 'confirmed' ? 'Hazard' : 'Pending'), x + width / 2, y - 24)
   }
 
   const haze = Math.max(0, (150 - visibility) / 150) * .27
@@ -119,15 +136,16 @@ function drawRoad(
   const hits: CarHit[] = []
   const labels: Record<Vehicle['direction'], number[]> = { up: [], down: [] }
   const drawOrder = [...state.vehicles].sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
-  const size = Math.min(1, roadWidth / 240)
+  const size = Math.min(1, roadWidth / 240, laneWidth / 29)
 
   for (const car of drawOrder) {
+    if (!layout[car.direction]) continue
     const alert = byId.get(car.id)
     const y = yAt(positions.get(car.id) ?? car.positionM)
     if (y < -35 || y > h + 35) continue
-    const slot = [...car.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 2
-    const x = laneCenter[car.direction] + (slot ? 1 : -1) * laneWidth * .24
-    const color = alert ? colors[alert.level] : car.id === selected ? '#d0ffe6' : '#a3b4bc'
+    const x = atX(lanePosition(car, layout))
+    const color = paint[car.id] ?? (car.id === selected ? '#d0ffe6' : '#a3b4bc')
+    const accent = alert ? colors[alert.level] : color
     hits.push({ id: car.id, x, y })
     ctx.save()
     ctx.translate(x, y)
@@ -140,8 +158,8 @@ function drawRoad(
     ctx.lineTo(17, -38)
     ctx.lineTo(7, -12)
     ctx.fill()
-    if (selected === car.id || alert?.level === 'red') {
-      ctx.strokeStyle = color
+    if (selected === car.id || alert) {
+      ctx.strokeStyle = accent
       ctx.lineWidth = 1.3
       ctx.beginPath()
       ctx.roundRect(-14, -20, 28, 40, 8)
@@ -172,7 +190,7 @@ function drawRoad(
     marked.push(y)
     const side = car.direction === 'up' ? left - 8 : right + 8
     ctx.textAlign = car.direction === 'up' ? 'right' : 'left'
-    ctx.fillStyle = color
+    ctx.fillStyle = accent
     ctx.fillText(car.id, side, y - 5, Math.max(18, left - 11))
     ctx.fillStyle = '#aec2bd'
     ctx.fillText(`${car.speedKmh} km/h`, side, y + 7, Math.max(18, left - 11))
@@ -242,9 +260,9 @@ export function RoadCanvas(props: Props) {
 
   useEffect(() => { schedule.current() }, [props])
 
-  return <canvas ref={canvas} className="road" aria-label={props.driver
+  return <canvas ref={canvas} className="road" aria-label={props.t(props.driver
     ? 'Driver visualization of the selected vehicle and surrounding simulated traffic'
-    : 'Portrait highway with moving simulated vehicles'}
+    : 'Portrait highway with moving simulated vehicles')}
     onClick={event => {
       const rect = event.currentTarget.getBoundingClientRect()
       const x = event.clientX - rect.left

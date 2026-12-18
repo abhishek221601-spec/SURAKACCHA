@@ -46,6 +46,8 @@ Choose **Sudden stop** and press **Start**. Watch the pending marker become conf
 
 Use **Full screen** to expand the game view. **Driver** shows a perspective view facing along the selected car's direction. Adjust **View range** and **Camera tilt** below the road, or choose **Follow** for a portrait map that tracks the car or **Full road** to see all 3 km. Select a car on the road, in the dropdown, or in the live vehicle list to change its speed, brake, or start it moving again. Set the direction and speed before adding a vehicle. Amber and red warning tones have distinct patterns. Use **Test feedback** to try sound and vibration, which depends on the device and browser. Reset and scenario changes retain your visibility and feedback settings.
 
+Use **Chase** for a wider third-person view and **Car paint** to color individual cars. The language selector switches between English and Hindi, including spoken alerts when the browser has a matching voice. **Road layout** lets you change lanes in each direction. **Match nearby road** makes a one-time request using your permission and sends rounded coordinates to OpenStreetMap Overpass. Only lane counts are applied to the simulated view. Geolocation can require HTTPS and can be blocked in embedded browsers. Use the manual controls if the location is imprecise or lane tags are missing or ambiguous.
+
 ## Files and dependencies
 
 | File | Purpose |

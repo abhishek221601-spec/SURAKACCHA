@@ -64,6 +64,8 @@ input[type="range"] { width: 100%; margin: 5px 0; }
 .mode { color: var(--green); font: .7rem var(--mono); letter-spacing: .06em; white-space: nowrap; }
 i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-radius: 50%; background: currentColor; }
 .fullscreen { margin-left: auto; }
+.language-select { margin-left: auto; }
+.language-select + .fullscreen { margin-left: 0; }
 .fullscreen span { font-size: 1.2em; margin-right: 3px; }
 .grid {
   display: grid;
@@ -105,6 +107,15 @@ i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-ra
 .vehicle-speed small, .advisor-speed small { color: var(--muted); font: 700 .72rem var(--mono); letter-spacing: 0; }
 .advisor-speed { margin: 9px 0; }
 .spawn { border-top: 1px solid var(--line); margin-top: 12px; }
+.paint { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 11px 0 0; padding: 0; }
+.paint legend { padding: 0; margin-bottom: 5px; font-size: .82rem; color: var(--muted); }
+button.paint-chip { border-radius: 50%; padding: 0; min-height: 22px; width: 22px; color: #f4fff7; }
+button.paint-chip[aria-pressed="true"] { outline: 2px solid #d1f8e6; outline-offset: 2px; }
+.lane-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.road-settings > .wide { margin-top: 8px; }
+.road-settings > p { margin-top: 7px; }
+.match-status { font-size: .8rem; color: var(--green); }
+.map-credit { display: inline-block; margin-top: 4px; color: var(--muted); font-size: .73rem; }
 .spawn .wide { margin-top: 5px; }
 .slider-label { display: flex; justify-content: space-between; gap: 5px; color: var(--muted); font-size: .82rem; }
 .slider-label strong { color: #eff8f3; white-space: nowrap; }
@@ -209,6 +220,8 @@ i { display: inline-block; width: 7px; height: 7px; margin-right: 3px; border-ra
   .masthead { gap: 7px; min-height: 53px; }
   .mode { font-size: .6rem; }
   .fullscreen { font-size: .77rem; padding-inline: 6px; }
+  .language-select { min-width: 0; font-size: .76rem; padding-inline: 4px; }
+  .masthead .mode { display: none; }
   .stage-head, .stage-foot { padding-inline: 8px; }
   .stage-actions { gap: 3px; }
   .stage-actions > button { min-height: 33px; padding: 4px 7px; }

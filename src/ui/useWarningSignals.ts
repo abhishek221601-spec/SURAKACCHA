@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Alert } from '../core/types'
+import type { Language } from './language'
 
 export type SignalSettings = { sound: boolean; vibration: boolean; voice: boolean }
 type Urgent = 'amber' | 'red'
@@ -24,7 +25,7 @@ function beep(context: AudioContext, level: Urgent) {
   })
 }
 
-export function useWarningSignals(alerts: readonly Alert[], running: boolean, settings: SignalSettings) {
+export function useWarningSignals(alerts: readonly Alert[], running: boolean, settings: SignalSettings, language: Language) {
   const audio = useRef<AudioContext | null>(null)
   const delivered = useRef(new Map<string, Urgent>())
   const canVibrate = typeof navigator.vibrate === 'function'
@@ -60,14 +61,14 @@ export function useWarningSignals(alerts: readonly Alert[], running: boolean, se
     if (settings.vibration && canVibrate) navigator.vibrate(next === 'red' ? [160, 75, 160, 75, 200] : [100, 60, 100])
     const speech = window.speechSynthesis
     if (!settings.voice || !speech || typeof SpeechSynthesisUtterance === 'undefined') return
-    const hindi = speech.getVoices().find(voice => voice.lang.toLowerCase() === 'hi-in')
-    if (!hindi) return
-    const utterance = new SpeechSynthesisUtterance('सावधान। आगे एक रुका हुआ वाहन है।')
-    utterance.lang = 'hi-IN'
-    utterance.voice = hindi
+    const voice = speech.getVoices().find(item => item.lang.toLowerCase().split('-')[0] === language)
+    if (!voice) return
+    const utterance = new SpeechSynthesisUtterance(language === 'hi' ? 'सावधान। आगे एक रुका हुआ वाहन है।' : 'Caution. Stopped vehicle ahead.')
+    utterance.lang = voice.lang
+    utterance.voice = voice
     speech.cancel()
     speech.speak(utterance)
-  }, [alerts, running, settings, canVibrate])
+  }, [alerts, running, settings, canVibrate, language])
 
   useEffect(() => {
     if (!settings.voice || !running) window.speechSynthesis?.cancel()
