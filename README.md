@@ -2,6 +2,8 @@
 
 A simulated highway for Winter Hacks (WeMakeDevs × AWS).
 
+The app starts in memory mode. See [AWS.md](AWS.md) for the Amplify Gen 2 sandbox, DynamoDB checkpoints, Lambda alerts, latency script, and branch deployment.
+
 ## Run locally
 
 Use Node.js 22.12 or later. Run these commands from the project folder.
@@ -86,4 +88,4 @@ After installing dependencies, use `npm test` and `npm run dev` at each checkpoi
 - The 8 s and 20 s cutoffs are illustrative values to review against road-safety research. UK Highway Code Rule 126 gives stopping-distance context. Its guidance and this simulation’s alert tiers have different purposes. [UK Highway Code, rules 125–126](https://www.gov.uk/guidance/the-highway-code/general-rules-techniques-and-advice-for-all-drivers-and-riders-103-to-158#rule126)
 - The advisor uses a 1.5 s reaction time and 0.5 friction coefficient on a flat road, with stopping distance equal to selected visibility. These are assumptions, advisory only, not a legal speed limit.
 - Hindi speech depends on the browser exposing a `hi-IN` voice. The app always displays the alert in English. The calculation timer measures alert computation only, and very fast calculations can display 0.000 ms because of browser timer resolution.
-- Data lives in browser memory for a single run. The store boundary is asynchronous so a later adapter can use network calls. For a future Amplify Gen 2 integration, verify the setup and model choices in the [Set up Amplify Data guide](https://docs.amplify.aws/react/build-a-backend/data/set-up-data/).
+- In memory mode, data lives in the browser for a single run. In cloud mode, the browser saves regular DynamoDB checkpoints and uses sampled Lambda alerts.
