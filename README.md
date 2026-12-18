@@ -44,7 +44,7 @@ Choose **Sudden stop** and press **Start**. Watch the pending marker become conf
 | Single report | One reporter and their repeat leave the hazard pending. A second reporter confirms it at 6 s. The tests also replay the scenario without that second reporter and confirm at 21 s. |
 | All-clear | Three distinct same-direction vehicles pass at 72 km/h. The marker and any remaining alerts clear. |
 
-Use the vehicle dropdown or click a vehicle name in the table before pressing **Stop vehicle**. **Add vehicle** inserts an upbound car at the start of the road. **Reset** and scenario changes start a fresh run while retaining your visibility and spoken-alert settings.
+Use **Full screen** for the portrait game view. **Follow** tracks the selected car, and **Full road** shows all 3 km. Select a car on the road, in the dropdown, or in the live vehicle list to change its speed, brake, or start it moving again. Set the direction and speed before adding a vehicle. Amber and red warning tones have distinct patterns. Use **Test feedback** to try sound and vibration, which depends on the device and browser. Reset and scenario changes retain your visibility and feedback settings.
 
 ## Files and dependencies
 

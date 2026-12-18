@@ -67,3 +67,13 @@ it('adds only new vehicle IDs and handles missing stop targets', () => {
   expect(next.vehicles).toHaveLength(1)
   expect(applyAction(next, action)).toBe(next)
 })
+it('moves a stopped vehicle and clears its incident when speed is restored', () => {
+  const initial = createSimulation([makeVehicle('Lead', 900, 80), makeVehicle('Follower', 750, 90)])
+  const stopped = applyAction(initial, { type: 'set-speed', id: 'Lead', speedKmh: 0 })
+  expect(stopped.vehicles[0].speedKmh).toBe(0)
+  expect(stopped.incidents[0].status).toBe('pending')
+  const resumed = applyAction(stopped, { type: 'set-speed', id: 'Lead', speedKmh: 60 })
+  expect(resumed.incidents[0].status).toBe('cleared')
+  expect(resumed.vehicles[0].speedKmh).toBe(60)
+  expect(simulateStep(resumed).vehicles[0].positionM).toBeGreaterThan(900)
+})

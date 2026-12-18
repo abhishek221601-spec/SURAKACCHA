@@ -9,6 +9,7 @@ export const TOLL_ZONE = { fromM: 2_150, toM: 2_350 }
 
 export type Action =
   | { type: 'stop'; id: string }
+  | { type: 'set-speed'; id: string; speedKmh: number }
   | { type: 'report'; targetId: string; reporterId: string }
   | { type: 'add'; vehicle: Omit<Vehicle, 'updatedAt'> }
 
@@ -31,14 +32,26 @@ export function applyAction(state: Simulation, action: Action): Simulation {
   }
 
   const target = state.vehicles.find(vehicle => vehicle.id === (
-    action.type === 'stop' ? action.id : action.targetId
+    action.type === 'report' ? action.targetId : action.id
   ))
   if (!target) return state
-  if (action.type === 'stop') {
-    if (target.speedKmh === 0) return state
+  if (action.type === 'stop' || action.type === 'set-speed') {
+    const requested = action.type === 'stop' ? 0 : action.speedKmh
+    if (!Number.isFinite(requested)) return state
+    const speedKmh = Math.min(160, Math.max(0, requested))
+    if (target.speedKmh === speedKmh) return state
     const vehicles = state.vehicles.map(vehicle => vehicle.id === target.id
-      ? { ...vehicle, speedKmh: 0, updatedAt: state.now }
+      ? { ...vehicle, speedKmh, updatedAt: state.now }
       : vehicle)
+    if (speedKmh > 0) {
+      const incidents = state.incidents.map(incident =>
+        incident.stoppedVehicleId === target.id &&
+        (incident.status === 'pending' || incident.status === 'confirmed')
+          ? { ...incident, status: 'cleared' as const }
+          : incident,
+      )
+      return { ...state, vehicles, incidents }
+    }
     if (isExcluded(target, state.zones)) return { ...state, vehicles }
     const incident: Incident = {
       stoppedVehicleId: target.id, stoppedSince: state.now, positionM: target.positionM,

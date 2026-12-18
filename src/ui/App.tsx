@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ADVISOR, ALERT_THRESHOLDS_S } from '../core/config'
 import { safeSpeedKmh } from '../core/safeSpeed'
-import type { Alert } from '../core/types'
+import type { Direction } from '../core/types'
 import { SCENARIOS, type Scenario } from '../sim/scenarios'
-import { createSimulation, makeVehicle, nearestAlerts, STEP_MS, type Action, type Simulation } from '../sim/simulator'
+import { createSimulation, makeVehicle, nearestAlerts, ROAD_M, STEP_MS, type Action, type Simulation } from '../sim/simulator'
 import { SimulationSession } from '../store/session'
 import { InMemoryStore } from '../store/store'
 import { RoadCanvas } from './RoadCanvas'
 import { useCloudAlerts } from './useCloudAlerts'
+import { useWarningSignals, type SignalSettings } from './useWarningSignals'
 import './style.css'
 
 function measureAlerts(state: Simulation) {
@@ -20,59 +21,82 @@ function App() {
   const [scenario, setScenario] = useState(SCENARIOS[0])
   const [run, setRun] = useState(0)
   const [visibility, setVisibility] = useState(120)
-  const [voice, setVoice] = useState(true)
+  const [signals, setSignals] = useState<SignalSettings>({ sound: true, vibration: false, voice: true })
+  const [fullscreen, setFullscreen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
 
-  return (
-    <div className="shell">
-      <header className="masthead">
-        <div className="brand"><span className="sign" aria-hidden="true">!</span> Rukaa Aage</div>
-        <span className="event">Winter Hacks <span>·</span> WeMakeDevs × AWS</span>
-      </header>
-      <main>
-        <div className="intro">
-          <div>
-            <h1>Stopped ahead.</h1>
-            <p>Explore how simulated traffic responds to a stop and reduced visibility.</p>
-          </div>
-          <span className="mode"><i /> SIMULATION</span>
-        </div>
-        <SimulationView key={run} scenario={scenario} voice={voice} setVoice={setVoice}
-          visibility={visibility} setVisibility={setVisibility}
-          reset={() => setRun(value => value + 1)}
-          choose={next => { setScenario(next); setRun(value => value + 1) }} />
-      </main>
-    </div>
-  )
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === root.current)
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpanded(false) }
+    document.addEventListener('fullscreenchange', sync)
+    window.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('fullscreenchange', sync)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [])
+
+  async function toggleFullscreen() {
+    if (fullscreen) {
+      await document.exitFullscreen()
+    } else if (expanded) {
+      setExpanded(false)
+    } else {
+      try {
+        if (!document.fullscreenEnabled || !root.current?.requestFullscreen) throw new Error()
+        await root.current.requestFullscreen()
+      } catch {
+        setExpanded(true)
+      }
+    }
+  }
+
+  return <div ref={root} className={expanded ? 'shell expanded' : 'shell'}>
+    <header className="masthead">
+      <h1 className="brand"><span className="sign" aria-hidden="true">!</span> <span>Rukaa Aage</span></h1>
+      <span className="mode"><i /> SIMULATION</span>
+      <button className="fullscreen" aria-pressed={fullscreen || expanded} onClick={() => void toggleFullscreen()}>
+        <span aria-hidden="true">⛶</span> {fullscreen || expanded ? 'Exit full screen' : 'Full screen'}
+      </button>
+    </header>
+    <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
+      visibility={visibility} setVisibility={setVisibility}
+      reset={() => setRun(value => value + 1)}
+      choose={next => { setScenario(next); setRun(value => value + 1) }} />
+  </div>
 }
 
 type ViewProps = {
   scenario: Scenario
-  voice: boolean
-  setVoice: (on: boolean) => void
+  signals: SignalSettings
+  setSignals: (options: SignalSettings) => void
   visibility: number
   setVisibility: (metres: number) => void
   reset: () => void
   choose: (scenario: Scenario) => void
 }
 
-function SimulationView({ scenario, voice, setVoice, visibility, setVisibility, reset, choose }: ViewProps) {
+function SimulationView({ scenario, signals, setSignals, visibility, setVisibility, reset, choose }: ViewProps) {
   const [session] = useState(() => new SimulationSession(new InMemoryStore(), scenario))
   const [state, setState] = useState(() => createSimulation(scenario.vehicles))
   const [running, setRunning] = useState(false)
   const cloud = useCloudAlerts(state, running)
   const [error, setError] = useState(false)
-  const [selected, setSelected] = useState(scenario.vehicles[0].id)
+  const [selected, setSelected] = useState(() => scenario.vehicles[1]?.id ?? scenario.vehicles[0].id)
+  const [follow, setFollow] = useState(true)
+  const [spawnDirection, setSpawnDirection] = useState<Direction>('up')
+  const [spawnSpeed, setSpawnSpeed] = useState(90)
   const nextId = useRef(1)
-  const spoken = useRef<Alert['level'] | undefined>(undefined)
-  const active = state.incidents.find(item => item.status === 'confirmed')
+  const resumeSpeeds = useRef(new Map<string, number>())
+  const active = state.incidents.some(item => item.status === 'confirmed')
   const cloudSample = running && cloud.mode === 'cloud' ? cloud.sample : undefined
   const local = useMemo(() => cloudSample ? undefined : measureAlerts(state), [cloudSample, state])
   const alerts = cloudSample && active ? cloudSample.alerts : local?.alerts ?? []
-  const latest = state.incidents.at(-1)
+  const selectedAlert = alerts.find(alert => alert.vehicleId === selected)
   const selectedVehicle = state.vehicles.find(car => car.id === selected)
-  const strongest = alerts.reduce<Alert | undefined>((best, alert) =>
-    !best || alert.timeToHazardS < best.timeToHazardS ? alert : best, undefined)
-  const severity = strongest?.level
+  const latest = state.incidents.at(-1)
+  const warning = useWarningSignals(alerts, running, signals)
 
   useEffect(() => {
     if (!running) return
@@ -92,29 +116,6 @@ function SimulationView({ scenario, voice, setVoice, visibility, setVisibility, 
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [running, session])
 
-  useEffect(() => {
-    const speech = window.speechSynthesis
-    if (!speech || typeof SpeechSynthesisUtterance === 'undefined') return
-    if (!severity || !voice) {
-      spoken.current = undefined
-      speech.cancel()
-      return
-    }
-    const ranks = { green: 0, amber: 1, red: 2 }
-    if (spoken.current && ranks[spoken.current] >= ranks[severity]) return
-    spoken.current = severity
-    const voices = speech.getVoices()
-    const hindi = voices.find(item => item.lang.toLowerCase() === 'hi-in')
-    if (!hindi) return
-    const utterance = new SpeechSynthesisUtterance('सावधान। आगे एक रुका हुआ वाहन है।')
-    utterance.lang = 'hi-IN'
-    utterance.voice = hindi
-    speech.cancel()
-    speech.speak(utterance)
-  }, [severity, voice])
-
-  useEffect(() => () => { window.speechSynthesis?.cancel() }, [])
-
   async function send(action: Action) {
     try {
       const next = await session.update(action)
@@ -125,110 +126,165 @@ function SimulationView({ scenario, voice, setVoice, visibility, setVisibility, 
     }
   }
 
+  function changeSpeed(speedKmh: number) {
+    if (!selectedVehicle) return
+    if (speedKmh <= 0 && selectedVehicle.speedKmh > 0) resumeSpeeds.current.set(selected, selectedVehicle.speedKmh)
+    void send({ type: 'set-speed', id: selected, speedKmh })
+  }
+
   function addVehicle() {
     const id = `Car +${nextId.current++}`
+    const edge = spawnDirection === 'up' ? 0 : ROAD_M
     setSelected(id)
-    void send({ type: 'add', vehicle: makeVehicle(id, 0, 90) })
+    void send({ type: 'add', vehicle: makeVehicle(id, edge, spawnSpeed, spawnDirection) })
+  }
+
+  function toggleRun() {
+    if (!running) void warning.unlockSound()?.catch(() => {})
+    setRunning(!running)
   }
 
   const status = active ? 'Stopped vehicle ahead' :
     latest?.status === 'pending' ? 'Stop awaiting confirmation' :
-    latest?.status === 'cleared' ? 'All clear · 3 qualifying passes' :
-    latest?.status === 'expired' ? 'Hazard expired' : 'No active hazard'
+    latest?.status === 'cleared' ? 'All clear' :
+    latest?.status === 'expired' ? 'Hazard expired' : 'Road clear'
 
   return (
-    <>
-      <div className="grid">
-        <section className="panel">
-          <div className="panel-head">
-            <div><h2>Highway simulator</h2><p>3 km · Two carriageways · 100 ms step</p></div>
-            <label className="scenario">Scenario
-              <select value={scenario.id} onChange={event => {
-                const next = SCENARIOS.find(item => item.id === event.target.value)
-                if (next) choose(next)
-              }}>
-                {SCENARIOS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="readouts">
-            <span role="status" className={active ? 'hazard' : ''}>{status}</span>
-            <span className="clock">{(state.now / 1000).toFixed(1)} s simulation</span>
-          </div>
-          <div className="readouts cloud-readouts">
-            <span role="status" className={cloud.mode === 'offline' ? 'amber' : undefined}>
-              {cloud.mode === 'cloud' ? (running ? 'Cloud mode' : 'Cloud paused · Using local alerts') :
-                cloud.mode === 'offline' ? 'Offline mode · AWS unavailable. Using local alerts.' :
-                cloud.mode === 'connecting' ? (running ? 'Connecting to AWS · Using local alerts' : 'Cloud ready when running') :
-                'Local mode'}
-            </span>
-            <span className="clock">
-              {cloud.mode === 'cloud'
-                ? `Server calc ${cloud.sample.calculationMs.toFixed(3)} ms · RTT ${cloud.sample.roundTripMs.toFixed(1)} ms · Sample ${(cloud.sample.simulationTime / 1000).toFixed(1)} s`
-                : `Local calc ${(local?.duration ?? 0).toFixed(3)} ms`}
+    <main className="grid">
+      <section className="stage panel" aria-label="Highway simulator">
+        <div className="stage-head">
+          <div>
+            <h2>Highway simulator</h2>
+            <span className={'track-status ' + (active ? 'red' : latest?.status === 'pending' ? 'amber' : 'green')}>
+              <i /> <span role="status">{status}</span>
             </span>
           </div>
-          <RoadCanvas state={state} alerts={alerts} selected={selected} />
-          <div className="legend">
+          <div className="stage-actions">
+            <div className="segmented" role="group" aria-label="Camera">
+              <button aria-pressed={follow} onClick={() => setFollow(true)}>Follow</button>
+              <button aria-pressed={!follow} onClick={() => setFollow(false)}>Full road</button>
+            </div>
+            <button className="primary" disabled={error} onClick={toggleRun}>{running ? 'Pause' : state.now ? 'Resume' : 'Start'}</button>
+          </div>
+        </div>
+        <div className="road-field">
+          <RoadCanvas state={state} alerts={alerts} selected={selected} running={running}
+            follow={follow} visibility={visibility} onSelect={setSelected} />
+          <div className="lane-signs" aria-hidden="true"><span>↑ UPBOUND</span><span>DOWNBOUND ↓</span></div>
+          <div className="track-bottom">
+            <span className={selectedAlert?.level ?? 'muted'}>{selectedAlert
+              ? `${selected} · ${selectedAlert.level.toUpperCase()} · ${selectedAlert.timeToHazardS.toFixed(1)} s · ${Math.round(selectedAlert.distanceM)} m`
+              : `${selected} · No alert`}</span>
+            <span>{(state.now / 1000).toFixed(1)} s</span>
+          </div>
+        </div>
+        <div className="stage-foot">
+          <div className="legend" aria-label="Alert thresholds">
             <span className="red"><i /> Red ≤ {ALERT_THRESHOLDS_S.red} s</span>
             <span className="amber"><i /> Amber ≤ {ALERT_THRESHOLDS_S.amber} s</span>
             <span className="green"><i /> Green &gt; {ALERT_THRESHOLDS_S.amber} s</span>
-            <span className="muted"><i /> No alert</span>
           </div>
-          <div className="controls">
-            <button className="primary" disabled={error} onClick={() => setRunning(value => !value)}>
-              {running ? 'Pause' : state.now ? 'Resume' : 'Start'}
-            </button>
-            <button onClick={reset}>Reset</button>
-            <button disabled={error} onClick={addVehicle}>Add vehicle</button>
-            <label className="sr-only" htmlFor="vehicle-select">Selected vehicle</label>
-            <select id="vehicle-select" value={selected} onChange={event => setSelected(event.target.value)}>
-              {state.vehicles.map(car => <option key={car.id} value={car.id}>{car.id}</option>)}
-            </select>
-            <button disabled={error || !selectedVehicle?.speedKmh} onClick={() => void send({ type: 'stop', id: selected })}>Stop vehicle</button>
-          </div>
-          {error && <p role="alert" className="error">Simulation stopped after a storage error. Reset to start a new run.</p>}
-        </section>
-        <aside className="sidebar">
-          <section className="panel advisor">
-            <h2>Fog speed advisor</h2>
-            <label className="visibility" htmlFor="visibility">Visibility <strong>{visibility} m</strong></label>
-            <input id="visibility" type="range" min="20" max="500" value={visibility}
-              onChange={event => setVisibility(Number(event.target.value))} />
-            <div className="range-label"><span>20 m</span><span>500 m</span></div>
-            <output className="speed" htmlFor="visibility">{safeSpeedKmh(visibility).toFixed(1)} <small>km/h</small></output>
-            <p className="assumptions">Reaction time {ADVISOR.reactionS} s · friction {ADVISOR.friction}<br />
-              assumptions, advisory only, not a legal speed limit</p>
-          </section>
-          <section className="panel brief">
-            <h2>Scenario outcome</h2>
-            <p>{scenario.expected}</p>
-            <label className="voice"><input type="checkbox" checked={voice}
-              onChange={event => setVoice(event.target.checked)} /> Spoken alerts when a Hindi voice is available</label>
-          </section>
-        </aside>
-      </div>
-      <section className="panel fleet">
-        <div className="panel-head"><div><h2>Live vehicles</h2><p>{state.vehicles.length} on the highway</p></div></div>
-        <div className="table-scroll">
-          <table>
-            <thead><tr><th>Vehicle</th><th>Direction</th><th>Speed</th><th>Distance to hazard</th><th>Time to hazard</th><th>Alert</th></tr></thead>
-            <tbody>{state.vehicles.map(car => {
-              const alert = alerts.find(item => item.vehicleId === car.id)
-              return <tr key={car.id}>
-                <th scope="row"><button className="vehicle-name" aria-pressed={selected === car.id}
-                  onClick={() => setSelected(car.id)}>{car.id}</button></th>
-                <td>{car.direction === 'up' ? 'Upbound →' : '← Downbound'}</td>
-                <td>{car.speedKmh} km/h</td>
-                <td>{alert ? `${Math.round(alert.distanceM)} m` : '—'}</td>
-                <td>{alert ? `${alert.timeToHazardS.toFixed(1)} s` : '—'}</td>
-                <td className={alert?.level ?? 'muted'}>{alert ? `${alert.level} · Stopped ahead` : '—'}</td>
-              </tr>
-            })}</tbody>
-          </table>
+          <span className="clock" title="Alert calculation time">
+            {cloudSample ? `${cloudSample.calculationMs.toFixed(3)} ms server · ${cloudSample.roundTripMs.toFixed(1)} ms RTT`
+              : `${(local?.duration ?? 0).toFixed(3)} ms local`}
+          </span>
         </div>
       </section>
-    </>
+      <aside className="controls-column">
+        <section className="panel instrument">
+          <h2>Session</h2>
+          <label className="field">Scenario
+            <select value={scenario.id} onChange={event => {
+              const next = SCENARIOS.find(item => item.id === event.target.value)
+              if (next) choose(next)
+            }}>
+              {SCENARIOS.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <div className="button-row">
+            <button onClick={reset}>Reset</button>
+          </div>
+          <p className="scenario-note">{scenario.expected}</p>
+          {error && <p role="alert" className="red">Storage error. Reset to start a new run.</p>}
+          <p className="session-mode" role="status">
+            {cloud.mode === 'offline' ? 'Offline mode · local alerts' :
+              cloud.mode === 'cloud' ? (running ? 'Cloud mode' : 'Cloud paused') :
+              cloud.mode === 'connecting' ? (running ? 'Connecting to AWS' : 'Cloud ready') : 'Local mode'}
+          </p>
+        </section>
+        <section className="panel instrument">
+          <h2>Vehicle controls</h2>
+          <label className="field">Selected vehicle
+            <select value={selected} onChange={event => setSelected(event.target.value)}>
+              {state.vehicles.map(car => <option key={car.id} value={car.id}>{car.id}</option>)}
+            </select>
+          </label>
+          <div className="speed-control">
+            <button aria-label="Decrease vehicle speed" disabled={error || !selectedVehicle?.speedKmh}
+              onClick={() => changeSpeed((selectedVehicle?.speedKmh ?? 0) - 10)}>−</button>
+            <div className="vehicle-speed">{selectedVehicle?.speedKmh ?? 0} <small>km/h</small></div>
+            <button aria-label="Increase vehicle speed" disabled={error || !selectedVehicle || selectedVehicle.speedKmh >= 160}
+              onClick={() => changeSpeed((selectedVehicle?.speedKmh ?? 0) + 10)}>+</button>
+          </div>
+          <button className={selectedVehicle?.speedKmh ? 'brake wide' : 'wide'} disabled={error || !selectedVehicle}
+            onClick={() => changeSpeed(selectedVehicle?.speedKmh ? 0 : resumeSpeeds.current.get(selected) ?? 60)}>
+            {selectedVehicle?.speedKmh ? 'Brake to stop' : 'Move vehicle'}
+          </button>
+          <div className="spawn">
+            <label className="field">New vehicle direction
+              <select value={spawnDirection} onChange={event => setSpawnDirection(event.target.value === 'up' ? 'up' : 'down')}>
+                <option value="up">Upbound ↑</option><option value="down">Downbound ↓</option>
+              </select>
+            </label>
+            <label className="slider-label" htmlFor="spawn-speed">Starting speed <strong>{spawnSpeed} km/h</strong></label>
+            <input id="spawn-speed" type="range" min="20" max="160" step="5" value={spawnSpeed}
+              onChange={event => setSpawnSpeed(Number(event.target.value))} />
+            <button className="wide" disabled={error} onClick={addVehicle}>Add vehicle</button>
+          </div>
+        </section>
+      </aside>
+      <aside className="telemetry">
+        <section className="panel instrument">
+          <h2>Fog speed advisor</h2>
+          <div className="advisor-speed">{safeSpeedKmh(visibility).toFixed(1)} <small>km/h</small></div>
+          <label className="slider-label" htmlFor="visibility">Visibility <strong>{visibility} m</strong></label>
+          <input id="visibility" type="range" min="20" max="500" value={visibility}
+            onChange={event => setVisibility(Number(event.target.value))} />
+          <p className="assumptions">Reaction {ADVISOR.reactionS} s · friction {ADVISOR.friction}.<br />
+            Assumptions, advisory only, not a legal speed limit.</p>
+        </section>
+        <section className="panel instrument signals">
+          <h2>Alert feedback</h2>
+          <label><input type="checkbox" checked={signals.sound} onChange={event => {
+            if (event.target.checked) {
+              setSignals({ ...signals, sound: true })
+              void warning.unlockSound(true)?.catch(() => {})
+            } else setSignals({ ...signals, sound: false })
+          }} /> Warning sound</label>
+          <label><input type="checkbox" checked={signals.vibration} disabled={!warning.canVibrate}
+            onChange={event => setSignals({ ...signals, vibration: event.target.checked })} />
+            {warning.canVibrate ? 'Vibration' : 'Vibration unavailable'}</label>
+          <label><input type="checkbox" checked={signals.voice}
+            onChange={event => setSignals({ ...signals, voice: event.target.checked })} /> Hindi voice</label>
+          <button disabled={!signals.sound && !signals.vibration} onClick={warning.testSignals}>Test feedback</button>
+        </section>
+        <section className="panel instrument fleet">
+          <h2>Live vehicles <span>{state.vehicles.length}</span></h2>
+          <ul aria-label="Vehicle status">
+            {state.vehicles.map(car => {
+              const alert = alerts.find(item => item.vehicleId === car.id)
+              return <li key={car.id}>
+                <button className="vehicle-row" aria-pressed={car.id === selected} onClick={() => setSelected(car.id)}>
+                  <span><b>{car.id}</b><small>{car.direction === 'up' ? '↑' : '↓'} {car.speedKmh} km/h</small></span>
+                  <span className={alert?.level ?? 'muted'}>{alert ? <><b>{alert.timeToHazardS.toFixed(1)} s</b><small>{Math.round(alert.distanceM)} m</small></>
+                    : car.speedKmh ? '—' : 'Stopped'}</span>
+                </button>
+              </li>
+            })}
+          </ul>
+        </section>
+      </aside>
+    </main>
   )
 }
 

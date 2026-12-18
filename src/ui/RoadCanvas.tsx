@@ -1,125 +1,249 @@
 import { useEffect, useRef } from 'react'
-import { ROAD_M, type Simulation } from '../sim/simulator'
-import type { Alert } from '../core/types'
+import type { Alert, Vehicle } from '../core/types'
+import { ROAD_M, STEP_MS, type Simulation } from '../sim/simulator'
 
-export const alertColors = { green: '#5de2bd', amber: '#ffcb6b', red: '#ff777d' }
+const colors = { green: '#63e5b3', amber: '#ffcb70', red: '#ff707c' }
+const CAMERA_M = 850
 
-type Props = { state: Simulation; alerts: Alert[]; selected: string }
+type Props = {
+  state: Simulation
+  alerts: Alert[]
+  selected: string
+  follow: boolean
+  running: boolean
+  visibility: number
+  onSelect: (id: string) => void
+}
+type Point = { id: string; x: number; y: number }
 
-function drawRoad(ctx: CanvasRenderingContext2D, width: number, { state, alerts, selected }: Props) {
-  const pad = width < 500 ? 20 : 32
-  const span = width - 2 * pad
-  const x = (position: number) => pad + position / ROAD_M * span
-  const lane = { up: 112, down: 207 }
-  ctx.clearRect(0, 0, width, 280)
-  ctx.font = '11px system-ui'
-  ctx.fillStyle = '#9cabb6'
-  ctx.fillText('UPBOUND  →', pad, 26)
-  ctx.fillText('←  DOWNBOUND', pad, 172)
-  for (const y of Object.values(lane)) {
-    ctx.fillStyle = '#202c36'
-    ctx.fillRect(pad, y - 20, span, 40)
-    ctx.strokeStyle = '#3a4955'
-    ctx.strokeRect(pad, y - 20, span, 40)
-    ctx.strokeStyle = '#53626e'
-    ctx.setLineDash([8, 9])
-    ctx.beginPath()
-    ctx.moveTo(pad, y)
-    ctx.lineTo(width - pad, y)
-    ctx.stroke()
-    ctx.setLineDash([])
+function stripe(ctx: CanvasRenderingContext2D, x: number, h: number, color: string) {
+  ctx.fillStyle = color
+  ctx.fillRect(x, 0, 1, h)
+}
+
+function drawRoad(
+  ctx: CanvasRenderingContext2D, w: number, h: number, props: Props,
+  positions: Map<string, number>,
+): Point[] {
+  const { state, alerts, selected, follow, visibility } = props
+  const middle = w / 2
+  const roadWidth = Math.min(w * .6, 360)
+  const left = middle - roadWidth / 2
+  const right = middle + roadWidth / 2
+  const span = follow ? CAMERA_M : ROAD_M
+  const focus = positions.get(selected) ?? ROAD_M / 2
+  const origin = Math.min(ROAD_M - span, Math.max(0, focus - span / 2))
+  const yAt = (m: number) => h - (m - origin) * h / span
+  const laneCenter = { up: middle - roadWidth / 4, down: middle + roadWidth / 4 }
+  const laneWidth = roadWidth / 2 - 8
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = '#13261f'
+  ctx.fillRect(0, 0, w, h)
+
+  // Ground markings and trees share road coordinates so they move with the camera.
+  for (let m = Math.floor(origin / 30) * 30; m <= origin + span + 30; m += 30) {
+    const y = yAt(m)
+    const variation = ((m * 37) % 83 + 83) % 83 / 83
+    const xLeft = left * (.12 + variation * .6)
+    const xRight = right + (w - right) * (.18 + (1 - variation) * .6)
+    for (const x of [xLeft, xRight]) {
+      ctx.fillStyle = '#0d1915'
+      ctx.beginPath()
+      ctx.arc(x + 4, y + 4, 5 + variation * 13, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = m % 90 ? '#1d382b' : '#284535'
+      ctx.beginPath()
+      ctx.arc(x, y, 4 + variation * 12, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  ctx.fillStyle = '#3b453a'
+  ctx.fillRect(left - 6, 0, roadWidth + 12, h)
+  ctx.fillStyle = '#20282d'
+  ctx.fillRect(left, 0, roadWidth, h)
+  ctx.fillStyle = '#111b18'
+  ctx.fillRect(middle - 7, 0, 14, h)
+  for (const x of [left + 4, middle - 9, middle + 8, right - 5]) stripe(ctx, x, h, '#aaa886')
+  ctx.fillStyle = '#687478'
+  for (let m = Math.floor(origin / 36) * 36; m <= origin + span + 36; m += 36) {
+    for (const x of Object.values(laneCenter)) ctx.fillRect(x, yAt(m), 1, Math.max(2, 14 * h / span))
   }
 
+  ctx.font = '600 10px ui-monospace, monospace'
+  ctx.textBaseline = 'middle'
   for (const zone of state.zones) {
-    const left = x(zone.fromM)
-    const zoneWidth = x(zone.toM) - left
-    const zoneLanes = zone.direction ? [lane[zone.direction]] : Object.values(lane)
-    ctx.fillStyle = '#ffcb6b29'
-    for (const y of zoneLanes) ctx.fillRect(left, y - 20, zoneWidth, 40)
-    ctx.fillStyle = '#ffcb6b'
+    const top = yAt(zone.toM)
+    const height = yAt(zone.fromM) - top
+    const directions = zone.direction ? [zone.direction] : ['up', 'down'] as const
+    for (const direction of directions) {
+      const x = laneCenter[direction] - laneWidth / 2
+      ctx.fillStyle = '#cf9d341a'
+      ctx.fillRect(x, top, laneWidth, height)
+      ctx.strokeStyle = '#9e7639'
+      ctx.strokeRect(x, top, laneWidth, height)
+    }
+    ctx.fillStyle = '#e6ba72'
     ctx.textAlign = 'center'
-    ctx.fillText('TOLL ZONE', left + zoneWidth / 2, 151)
-    ctx.textAlign = 'start'
+    ctx.fillText('TOLL ZONE', middle, top + height / 2)
+  }
+  ctx.textAlign = 'center'
+  for (let m = Math.ceil(origin / 250) * 250; m <= origin + span; m += 250) {
+    const y = yAt(m)
+    if (y < 32 || y > h - 24) continue
+    ctx.fillStyle = '#101b17'
+    ctx.fillRect(middle - 22, y - 6, 44, 12)
+    ctx.fillStyle = '#a1b5aa'
+    ctx.fillText(`${m} m`, middle, y, 40)
   }
 
   for (const incident of state.incidents) {
     if (incident.status !== 'confirmed' && incident.status !== 'pending') continue
-    const y = lane[incident.direction]
-    const px = x(incident.positionM)
-    ctx.fillStyle = incident.status === 'confirmed' ? alertColors.red : alertColors.amber
-    ctx.fillRect(px - 1, y - 24, 2, 48)
-    ctx.beginPath()
-    ctx.moveTo(px, y - 36)
-    ctx.lineTo(px - 6, y - 24)
-    ctx.lineTo(px + 6, y - 24)
-    ctx.fill()
+    const x = laneCenter[incident.direction]
+    const y = yAt(incident.positionM)
+    const tone = incident.status === 'confirmed' ? colors.red : colors.amber
+    ctx.fillStyle = tone + '30'
+    ctx.fillRect(x - laneWidth / 2, y - 10, laneWidth, 20)
+    ctx.fillStyle = tone
+    ctx.fillRect(x - laneWidth / 2, y - 1, laneWidth, 2)
+    ctx.textAlign = 'center'
+    ctx.fillText(incident.status === 'confirmed' ? 'HAZARD' : 'PENDING', x, y - 24)
   }
 
+  const haze = Math.max(0, (150 - visibility) / 150) * .27
+  ctx.fillStyle = `rgba(163, 184, 180, ${haze})`
+  ctx.fillRect(0, 0, w, h)
   const byId = new Map(alerts.map(alert => [alert.vehicleId, alert]))
-  const labelRows = { up: [-Infinity, -Infinity], down: [-Infinity, -Infinity] }
-  const ordered = [...state.vehicles].sort((a, b) => a.positionM - b.positionM)
-  for (const car of ordered) {
+  const hits: Point[] = []
+  const labels: Record<Vehicle['direction'], number[]> = { up: [], down: [] }
+  const drawOrder = [...state.vehicles].sort((a, b) => Number(a.id === selected) - Number(b.id === selected))
+  const size = Math.min(1, roadWidth / 240)
+
+  for (const car of drawOrder) {
     const alert = byId.get(car.id)
-    const px = x(car.positionM)
-    const y = lane[car.direction] + (car.direction === 'up' ? 8 : -8)
-    const color = alert ? alertColors[alert.level] : '#a4b7c5'
-    const sign = car.direction === 'up' ? 1 : -1
+    const y = yAt(positions.get(car.id) ?? car.positionM)
+    if (y < -35 || y > h + 35) continue
+    const slot = [...car.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 2
+    const x = laneCenter[car.direction] + (slot ? 1 : -1) * laneWidth * .24
+    const color = alert ? colors[alert.level] : car.id === selected ? '#d0ffe6' : '#a3b4bc'
+    hits.push({ id: car.id, x, y })
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(size, size)
+    if (car.direction === 'down') ctx.rotate(Math.PI)
+    ctx.fillStyle = color + '28'
+    ctx.beginPath()
+    ctx.moveTo(-7, -12)
+    ctx.lineTo(-17, -38)
+    ctx.lineTo(17, -38)
+    ctx.lineTo(7, -12)
+    ctx.fill()
+    if (selected === car.id || alert?.level === 'red') {
+      ctx.strokeStyle = color
+      ctx.lineWidth = 1.3
+      ctx.beginPath()
+      ctx.roundRect(-14, -20, 28, 40, 8)
+      ctx.stroke()
+    }
+    ctx.fillStyle = '#0008'
+    ctx.beginPath()
+    ctx.roundRect(-8, -13, 20, 32, 6)
+    ctx.fill()
     ctx.fillStyle = color
     ctx.beginPath()
-    ctx.roundRect(px - 10, y - 5, 20, 10, 3)
+    ctx.roundRect(-9, -16, 18, 32, 6)
     ctx.fill()
-    ctx.fillStyle = '#182630'
-    ctx.fillRect(px + sign * 3 - 2, y - 4, 4, 8)
-    if (selected === car.id) {
-      ctx.strokeStyle = '#f3f6f7'
-      ctx.strokeRect(px - 13, y - 8, 26, 16)
-    }
+    ctx.fillStyle = '#24373d'
+    ctx.beginPath()
+    ctx.roundRect(-6, -7, 12, 13, 3)
+    ctx.fill()
+    ctx.fillStyle = '#edfff0'
+    ctx.fillRect(-7, -13, 4, 2)
+    ctx.fillRect(3, -13, 4, 2)
+    ctx.fillStyle = car.speedKmh ? '#a94b55' : '#ff5764'
+    ctx.fillRect(-7, 12, 4, 2)
+    ctx.fillRect(3, 12, 4, 2)
+    ctx.restore()
 
-    const label = `${car.id} · ${car.speedKmh} km/h${alert ? ` · ${Math.round(alert.distanceM)} m` : ''}`
-    const textWidth = ctx.measureText(label).width
-    const left = Math.max(4, Math.min(width - textWidth - 4, px - textWidth / 2))
-    const row = labelRows[car.direction].findIndex(end => left >= end + 6)
-    if (row === -1) continue
-    labelRows[car.direction][row] = left + textWidth
+    const marked = labels[car.direction]
+    if (car.id !== selected && marked.some(value => Math.abs(value - y) < 25)) continue
+    marked.push(y)
+    const side = car.direction === 'up' ? left - 8 : right + 8
+    ctx.textAlign = car.direction === 'up' ? 'right' : 'left'
     ctx.fillStyle = color
-    ctx.fillText(label, left, car.direction === 'up' ? 56 + row * 16 : 246 + row * 16)
+    ctx.fillText(car.id, side, y - 5, Math.max(18, left - 11))
+    ctx.fillStyle = '#aec2bd'
+    ctx.fillText(`${car.speedKmh} km/h`, side, y + 7, Math.max(18, left - 11))
   }
-
-  ctx.fillStyle = '#8193a3'
-  ctx.textAlign = 'center'
-  for (let km = 0; km <= 3; km++) ctx.fillText(`${km} km`, x(km * 1000), 151 + (km === 2 ? 15 : 0))
-  ctx.textAlign = 'start'
+  return hits
 }
 
 export function RoadCanvas(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const current = useRef(props)
+  const hits = useRef<Point[]>([])
+  const schedule = useRef(() => {})
   current.current = props
-  const redraw = useRef(() => {})
 
   useEffect(() => {
     const element = canvas.current
     const ctx = element?.getContext('2d')
     if (!element || !ctx) return
-    const render = () => {
-      const width = element.clientWidth
-      if (!width) return
-      const ratio = window.devicePixelRatio || 1
-      const pixels = Math.round(width * ratio)
-      if (element.width !== pixels || element.height !== Math.round(280 * ratio)) {
-        element.width = pixels
-        element.height = Math.round(280 * ratio)
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let animation = 0
+    let start = 0
+    let snapshot = current.current.state
+    let previous = new Map<string, number>()
+    let rendered = new Map<string, number>()
+
+    const render = (now: number) => {
+      animation = 0
+      const frame = current.current
+      if (snapshot !== frame.state) {
+        previous = rendered
+        snapshot = frame.state
+        start = now
+      }
+      const progress = frame.running && !reduceMotion.matches ? Math.min(1, (now - start) / STEP_MS) : 1
+      rendered = new Map(snapshot.vehicles.map(({ id, positionM }) => {
+        const from = previous.get(id) ?? positionM
+        const difference = positionM - from
+        return [id, Math.abs(difference) > ROAD_M / 2 ? positionM : from + difference * progress]
+      }))
+      const { width, height } = element.getBoundingClientRect()
+      if (!width || !height) return
+      const ratio = Math.min(2, window.devicePixelRatio || 1)
+      const pixelWidth = Math.round(width * ratio)
+      const pixelHeight = Math.round(height * ratio)
+      if (element.width !== pixelWidth || element.height !== pixelHeight) {
+        element.width = pixelWidth
+        element.height = pixelHeight
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      drawRoad(ctx, width, current.current)
+      hits.current = drawRoad(ctx, width, height, frame, rendered)
+      if (progress < 1) request()
     }
-    redraw.current = render
-    const observer = new ResizeObserver(render)
+    const request = () => {
+      if (!animation) animation = window.requestAnimationFrame(render)
+    }
+    schedule.current = request
+    const observer = new ResizeObserver(request)
     observer.observe(element)
-    render()
-    return () => observer.disconnect()
+    request()
+    return () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(animation)
+      schedule.current = () => {}
+    }
   }, [])
 
-  useEffect(() => { redraw.current() }, [props])
-  return <canvas ref={canvas} className="road" aria-label="Simulated two-carriageway highway. The live vehicle table has the same measurements." />
+  useEffect(() => { schedule.current() }, [props])
+
+  return <canvas ref={canvas} className="road" aria-label="Portrait highway with moving simulated vehicles"
+    onClick={event => {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const x = event.clientX - rect.left
+      const y = event.clientY - rect.top
+      const hit = [...hits.current].reverse().find(point => Math.abs(point.x - x) < 16 && Math.abs(point.y - y) < 21)
+      if (hit) props.onSelect(hit.id)
+    }} />
 }
