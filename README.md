@@ -12,8 +12,78 @@ npm test
 npm run dev
 ```
 
+Open the local URL printed by Vite. `npm run build` checks the TypeScript and creates the production site in `dist/`.
+
 ## Demo
+
+Choose **Sudden stop** and press **Start**. Watch the pending marker become confirmed and the following cars show a distance and time to hazard. Try changing visibility, then choose **All-clear** to see the marker disappear after three qualifying passes.
+
+| Scenario | Expected result |
+| --- | --- |
+| Sudden stop | Two distinct reports confirm the stop at 1.2 s. The initial alerts are red for Car A and amber for Car B. |
+| Slow truck | The truck continues at 22 km/h and produces no hazard. |
+| Opposite carriageway | A downbound stop confirms at 21 s. Upbound vehicles receive zero alerts. |
+| Toll plaza | A stop in the highlighted exclusion zone produces zero alerts. |
+| Single report | One reporter and their repeat leave the hazard pending. A second reporter confirms it at 6 s. The tests also replay the scenario without that second reporter and confirm at 21 s. |
+| All-clear | Three distinct same-direction vehicles pass at 72 km/h. The marker and any remaining alerts clear. |
+
+Use the vehicle dropdown or click a vehicle name in the table before pressing **Stop vehicle**. **Add vehicle** inserts an upbound car at the start of the road. **Reset** and scenario changes start a fresh run while retaining your visibility and spoken-alert settings.
 
 ## Files and dependencies
 
+| File | Purpose |
+| --- | --- |
+| `package.json` | Defines dependencies and the dev, test, and build commands. |
+| `package-lock.json` | Records exact installed versions for repeatable installs with `npm ci`. |
+| `tsconfig.json` | Enables strict checking for the app and test TypeScript. |
+| `.gitignore` | Excludes installs, build output, environment files, and Amplify generated outputs. |
+| `index.html` | Hosts the React root and loads the TypeScript entry point. |
+| `README.md` | Explains setup, the demo scenarios, and the model’s assumptions. |
+| `AI_USAGE.md` | Records where AI contributed and what remains for human review. |
+| `src/main.tsx` | Mounts React into the HTML page. |
+| `src/core/types.ts` | Defines the shapes of vehicles, reports, alerts, and hazard locations. |
+| `src/core/config.ts` | Holds the illustrative alert thresholds, trust settings, and advisor defaults. |
+| `src/core/alerts.ts` | Calculates distance, time and severity for vehicles approaching a confirmed hazard. |
+| `src/core/trust.ts` | Advances hazard status from reports, stop duration, qualifying passes, and expiry. |
+| `src/core/safeSpeed.ts` | Solves the stopping-distance equation and converts its result to km/h. |
+| `src/core/core.test.ts` | Tests the pure rules, including thresholds, expiry, and both directions. |
+| `src/sim/simulator.ts` | Advances vehicle positions and incidents in 100 ms steps and returns each vehicle’s nearest alert. |
+| `src/sim/scenarios.ts` | Defines the six presets, their timed actions, and the expected outcomes shown in the app. |
+| `src/sim/simulator.test.ts` | Replays each scenario using the simulation clock and checks road-end wrapping. |
+| `src/store/store.ts` | Defines the asynchronous storage interface and a map-backed implementation. |
+| `src/store/session.ts` | Routes ticks and user actions through the store in order. |
+| `src/store/store.test.ts` | Checks storage upserts, report retention, and ordered simulation updates. |
+| `src/ui/App.tsx` | Renders the controls, live readings, advisor, and English alert text. It also tries Hindi speech. |
+| `src/ui/RoadCanvas.tsx` | Draws the highway, moving vehicle icons, exclusion zone, and hazard markers. |
+| `src/ui/style.css` | Styles the controls and makes the dashboard adapt to narrower screens. |
+
+| Direct dependency | Why it’s here |
+| --- | --- |
+| `react` | Builds the interactive dashboard from components. |
+| `react-dom` | Mounts React in the browser. |
+| `@types/react` | Gives TypeScript the React type definitions. |
+| `@types/react-dom` | Gives TypeScript the React DOM type definitions. |
+| `typescript` | Checks application and test types. |
+| `vite` | Serves the local app and bundles production files. |
+| `vitest` | Runs unit and scenario tests. |
+
+## Checkpoints
+
+After installing dependencies, use `npm test` and `npm run dev` at each checkpoint. The scaffold commit precedes the first test files and serves a placeholder page. The dashboard is available in step 5.
+
+| Step | Suggested commit message |
+| --- | --- |
+| 1 | `chore: scaffold the TypeScript app` |
+| 2 | `feat: add pure highway safety rules` |
+| 3 | `feat: script six highway simulation scenarios` |
+| 4 | `feat: add an in-memory simulation store` |
+| 5 | `feat: build the highway simulator dashboard` |
+
 ## Assumptions
+
+- Positions increase upbound and decrease downbound. Vehicles wrap at the end of the 3 km road. The simulation has no collision or lane-change model, so passing through a marker is intentional.
+- Scripted reports refer to the exact position and direction of a stop. Their timestamps use the simulation clock. A stop is zero speed and the 120 s expiry starts at confirmation. An incident stays cleared or expired for the rest of that run. Passes count after confirmation and each vehicle ID counts once.
+- The 8 s and 20 s cutoffs are illustrative values to review against road-safety research. UK Highway Code Rule 126 gives stopping-distance context. Its guidance and this simulation’s alert tiers have different purposes. [UK Highway Code, rules 125–126](https://www.gov.uk/guidance/the-highway-code/general-rules-techniques-and-advice-for-all-drivers-and-riders-103-to-158#rule126)
+- The advisor uses a 1.5 s reaction time and 0.5 friction coefficient on a flat road, with stopping distance equal to selected visibility. These are assumptions, advisory only, not a legal speed limit.
+- Hindi speech depends on the browser exposing a `hi-IN` voice. The app always displays the alert in English. The calculation timer measures alert computation only, and very fast calculations can display 0.000 ms because of browser timer resolution.
+- Data lives in browser memory for a single run. The store boundary is asynchronous so a later adapter can use network calls. For a future Amplify Gen 2 integration, verify the setup and model choices in the [Set up Amplify Data guide](https://docs.amplify.aws/react/build-a-backend/data/set-up-data/).
