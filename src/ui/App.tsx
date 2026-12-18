@@ -12,6 +12,7 @@ import { useWarningSignals, type SignalSettings } from './useWarningSignals'
 import { translate, type Language } from './language'
 import { CAR_COLORS, DEFAULT_LAYOUT, type CarColor, type RoadLayout } from './roadLayout'
 import { RoadSettings } from './RoadSettings'
+import { mapWindow } from './routeMap'
 import './style.css'
 
 const colorNames = ['Mint', 'Blue', 'Violet', 'Gold', 'Pink', 'Silver']
@@ -112,6 +113,8 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const [paint, setPaint] = useState<Partial<Record<string, CarColor>>>({})
   const [viewRange, setViewRange] = useState(550)
   const [tilt, setTilt] = useState(6)
+  const [mapZoom, setMapZoom] = useState(1)
+  const [mapCenter, setMapCenter] = useState(ROAD_M / 2)
   const [spawnDirection, setSpawnDirection] = useState<Direction>('up')
   const [spawnSpeed, setSpawnSpeed] = useState(90)
   const nextId = useRef(1)
@@ -129,6 +132,7 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const selectedAlert = alerts.find(alert => alert.vehicleId === selected)
   const warning = useWarningSignals(alerts, running, signals, language)
   const perspective = camera === 'driver' || camera === 'chase'
+  const { first: mapFirst, span: mapSpan } = mapWindow(mapZoom, mapCenter)
 
   useEffect(() => {
     if (!running) return
@@ -208,12 +212,13 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
         <div className="road-field">
           <RoadCanvas state={state} alerts={alerts} selected={selected} running={running}
             driver={perspective} chase={camera === 'chase'} follow={camera === 'follow'} viewRange={viewRange} tilt={tilt}
+            mapZoom={mapZoom} mapCenter={mapCenter}
             visibility={visibility} layout={layout} paint={paint} t={t} onSelect={setSelected} />
           {selectedVehicle && <div className="driver-hud">
             <span className="driver-name">{selected} <span className="muted">· {t(selectedVehicle.direction === 'down' ? 'Downbound' : 'Upbound')}</span></span>
             <strong>{selectedVehicle.speedKmh} <small>km/h</small></strong>
           </div>}
-          {!perspective && <div className="lane-signs" aria-hidden="true">
+          {camera === 'follow' && <div className="lane-signs" aria-hidden="true">
             <span>{layout.up ? `↑ ${t('Upbound')}` : ''}</span><span>{layout.down ? `${t('Downbound')} ↓` : ''}</span>
           </div>}
           <div className={'hazard-hud ' + (selectedAlert?.level ?? '')}>
@@ -235,7 +240,7 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
             <button aria-pressed={camera === 'driver'} onClick={() => setCamera('driver')}>{t('Driver')}</button>
             <button aria-pressed={camera === 'chase'} onClick={() => setCamera('chase')}>{t('Chase')}</button>
             <button aria-pressed={camera === 'follow'} onClick={() => setCamera('follow')}>{t('Follow')}</button>
-            <button aria-pressed={camera === 'map'} onClick={() => setCamera('map')}>{t('Full road')}</button>
+            <button aria-pressed={camera === 'map'} onClick={() => setCamera('map')}>{t('Map')}</button>
           </div>
           {perspective && <div className="camera-controls" aria-label={t('Driver camera adjustments')}>
             <label className="camera-setting">
@@ -247,6 +252,20 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
               <span>{t('Camera tilt')} <strong>{tilt}°</strong></span>
               <input type="range" min="-10" max="25" value={tilt}
                 onChange={event => setTilt(Number(event.target.value))} />
+            </label>
+          </div>}
+          {camera === 'map' && <div className="camera-controls" role="group" aria-label={t('Map controls')}>
+            <label className="camera-setting">
+              <span>{t('Zoom')} <strong>{mapZoom}×</strong></span>
+              <input type="range" min="1" max="4" value={mapZoom} onChange={event => {
+                if (mapZoom === 1 && selectedVehicle) setMapCenter(Math.round(selectedVehicle.positionM))
+                setMapZoom(Number(event.target.value))
+              }} />
+            </label>
+            <label className="camera-setting">
+              <span>{t('Map center')} <strong>{Math.round(mapFirst + mapSpan / 2)} m</strong></span>
+              <input type="range" min={mapSpan / 2} max={ROAD_M - mapSpan / 2} value={mapFirst + mapSpan / 2}
+                disabled={mapZoom === 1} onChange={event => setMapCenter(Number(event.target.value))} />
             </label>
           </div>}
         </div>

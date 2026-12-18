@@ -4,6 +4,7 @@ import { ROAD_M, STEP_MS, type Simulation } from '../sim/simulator'
 import { drawDriverView, type CarHit } from './driverView'
 import { lanePosition, roadBounds, type CarColor, type RoadLayout } from './roadLayout'
 import type { Translate } from './language'
+import { drawRouteMap } from './routeMap'
 
 const colors = { green: '#63e5b3', amber: '#ffcb70', red: '#ff707c' }
 const CAMERA_M = 850
@@ -17,6 +18,8 @@ type Props = {
   follow: boolean
   viewRange: number
   tilt: number
+  mapZoom: number
+  mapCenter: number
   running: boolean
   visibility: number
   layout: RoadLayout
@@ -34,12 +37,12 @@ function drawRoad(
   ctx: CanvasRenderingContext2D, w: number, h: number, props: Props,
   positions: Map<string, number>,
 ): CarHit[] {
-  const { state, alerts, selected, follow, visibility, layout, paint, t } = props
+  const { state, alerts, selected, visibility, layout, paint, t } = props
   const middle = w / 2
   const roadWidth = Math.min(w * .6, 360)
   const left = middle - roadWidth / 2
   const right = middle + roadWidth / 2
-  const span = follow ? CAMERA_M : ROAD_M
+  const span = CAMERA_M
   const focus = positions.get(selected) ?? ROAD_M / 2
   const origin = Math.min(ROAD_M - span, Math.max(0, focus - span / 2))
   const yAt = (m: number) => h - (m - origin) * h / span
@@ -241,7 +244,8 @@ export function RoadCanvas(props: Props) {
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       hits.current = frame.driver ? drawDriverView(ctx, width, height, frame, rendered)
-        : drawRoad(ctx, width, height, frame, rendered)
+        : frame.follow ? drawRoad(ctx, width, height, frame, rendered)
+        : drawRouteMap(ctx, width, height, frame, rendered)
       if (progress < 1) request()
     }
     const request = () => {
@@ -262,7 +266,7 @@ export function RoadCanvas(props: Props) {
 
   return <canvas ref={canvas} className="road" aria-label={props.t(props.driver
     ? 'Driver visualization of the selected vehicle and surrounding simulated traffic'
-    : 'Portrait highway with moving simulated vehicles')}
+    : props.follow ? 'Portrait highway with moving simulated vehicles' : 'Map of the simulated route')}
     onClick={event => {
       const rect = event.currentTarget.getBoundingClientRect()
       const x = event.clientX - rect.left

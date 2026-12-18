@@ -6,6 +6,8 @@ const hindi: Record<string, string> = {
   'Language': 'भाषा', 'Simulation': 'सिमुलेशन', 'Full screen': 'पूरी स्क्रीन', 'Exit full screen': 'पूरी स्क्रीन से बाहर',
   'Highway simulator': 'राजमार्ग सिमुलेटर', 'Camera': 'कैमरा', 'Driver': 'चालक', 'Chase': 'पीछे से',
   'Follow': 'ऊपर से', 'Full road': 'पूरी सड़क', 'Start': 'शुरू करें', 'Pause': 'रोकें', 'Resume': 'जारी रखें',
+  'Map': 'नक्शा', 'Map controls': 'नक्शे के नियंत्रण', 'Zoom': 'ज़ूम', 'Map center': 'नक्शे का केंद्र',
+  'Map of the simulated route': 'सिमुलेटेड मार्ग का नक्शा',
   'Stopped vehicle ahead': 'आगे वाहन रुका है', 'Stop awaiting confirmation': 'पुष्टि की प्रतीक्षा',
   'All clear': 'रास्ता साफ़', 'Hazard expired': 'चेतावनी की अवधि समाप्त', 'Road clear': 'सड़क साफ़ है',
   'Upbound': 'ऊपर की दिशा', 'Downbound': 'नीचे की दिशा', 'No alert for this car': 'इस गाड़ी के लिए कोई चेतावनी नहीं',
