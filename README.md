@@ -56,6 +56,8 @@ For a demo, press **Start** with **Sudden stop** selected to see the stop, confi
 
 The inspector groups vehicle controls and paint under **Controls**, the live vehicle list under **Traffic**, and fog, road layout, and alert preferences under **Setup**.
 
+Press **Space** to start or pause when focus is outside an interactive control. In the inspector, use the arrow keys to switch between tabs. On narrow screens, **Inspector** jumps directly to the active tab. Resetting or selecting a scenario preserves your camera and inspector selection.
+
 ## Files and dependencies
 
 | File | Purpose |

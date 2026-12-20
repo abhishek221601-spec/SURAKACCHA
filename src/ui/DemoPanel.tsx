@@ -7,17 +7,17 @@ const eventLabel = {
   expired: 'Hazard expired', amber: 'First amber warning', red: 'First red warning',
 }
 
-export function DemoPanel({ scenario, history, count, running, t }: {
-  scenario: Scenario; history: readonly DemoEvent[]; count: number; running: boolean; t: Translate
+export function DemoPanel({ scenario, history, vehicleCount, alertCount, running, t }: {
+  scenario: Scenario; history: readonly DemoEvent[]; vehicleCount: number; alertCount: number; running: boolean; t: Translate
 }) {
   return <>
     <section className="instrument demo-brief">
       <h2>{t(scenario.name)}</h2>
       <p>{t(scenario.expected)}</p>
-      <div className="demo-readout">
-        <strong>{count}</strong>
-        <span>{t('Vehicles receiving alerts')}</span>
-      </div>
+      <dl className="demo-metrics">
+        <div><dt>{t('Live vehicles')}</dt><dd>{vehicleCount}</dd></div>
+        <div><dt>{t('Active alerts')}</dt><dd>{alertCount}</dd></div>
+      </dl>
     </section>
     <section className="instrument">
       <h2>{t('Run timeline')}</h2>

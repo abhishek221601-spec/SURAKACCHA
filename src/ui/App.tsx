@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ADVISOR, ALERT_THRESHOLDS_S } from '../core/config'
 import { safeSpeedKmh } from '../core/safeSpeed'
 import type { Direction } from '../core/types'
@@ -15,10 +15,20 @@ import { RoadSettings } from './RoadSettings'
 import { mapWindow } from './routeMap'
 import { DemoPanel } from './DemoPanel'
 import { collectDemoEvents, type DemoEvent } from './demoEvents'
+import { nextTab } from './keyboardNavigation'
 import './style.css'
 
 const StreetMap = lazy(() => import('./StreetMap'))
 const colorNames = ['Mint', 'Blue', 'Violet', 'Gold', 'Pink', 'Silver']
+const panelNames = ['Demo', 'Controls', 'Traffic', 'Setup'] as const
+type Panel = typeof panelNames[number]
+type Camera = 'driver' | 'chase' | 'follow' | 'route' | 'street'
+type ViewSettings = { camera: Camera; panel: Panel; viewRange: number; tilt: number }
+type ReturnFocus = 'scenario' | 'play' | null
+
+const views = [
+  ['driver', 'Driver'], ['chase', 'Chase'], ['follow', 'Follow'], ['route', 'Route'], ['street', 'Map'],
+] as const
 
 function measureAlerts(state: Simulation) {
   const start = performance.now()
@@ -37,6 +47,8 @@ function App() {
     try { return localStorage.getItem('rukaa-language') === 'hi' ? 'hi' : 'en' } catch { return 'en' }
   })
   const [layout, setLayout] = useState<RoadLayout>(DEFAULT_LAYOUT)
+  const [view, setView] = useState<ViewSettings>({ camera: 'driver', panel: 'Demo', viewRange: 550, tilt: 6 })
+  const [returnFocus, setReturnFocus] = useState<ReturnFocus>(null)
   const t = useMemo(() => translate(language), [language])
   const root = useRef<HTMLDivElement>(null)
 
@@ -85,8 +97,9 @@ function App() {
     </header>
     <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
       visibility={visibility} setVisibility={setVisibility} language={language} layout={layout} setLayout={setLayout}
-      reset={() => setRun(value => value + 1)}
-      choose={next => { setScenario(next); setRun(value => value + 1) }} />
+      view={view} setView={update => setView(current => ({ ...current, ...update }))} returnFocus={returnFocus}
+      reset={() => { setReturnFocus('play'); setRun(value => value + 1) }}
+      choose={next => { setReturnFocus('scenario'); setScenario(next); setRun(value => value + 1) }} />
   </div>
 }
 
@@ -99,24 +112,30 @@ type ViewProps = {
   language: Language
   layout: RoadLayout
   setLayout: (layout: RoadLayout) => void
+  view: ViewSettings
+  setView: (update: Partial<ViewSettings>) => void
+  returnFocus: ReturnFocus
   reset: () => void
   choose: (scenario: Scenario) => void
 }
 
-function SimulationView({ scenario, signals, setSignals, visibility, setVisibility, language, layout, setLayout, reset, choose }: ViewProps) {
+function SimulationView({
+  scenario, signals, setSignals, visibility, setVisibility, language, layout, setLayout, view, setView, returnFocus, reset, choose,
+}: ViewProps) {
   const t = useMemo(() => translate(language), [language])
+  const { camera, panel, viewRange, tilt } = view
+  const inspectorId = useId()
+  const tabButtons = useRef<Partial<Record<Panel, HTMLButtonElement>>>({})
+  const scenarioButton = useRef<HTMLSelectElement>(null)
+  const playButton = useRef<HTMLButtonElement>(null)
   const [session] = useState(() => new SimulationSession(new InMemoryStore(), scenario))
   const [state, setState] = useState(() => createSimulation(scenario.vehicles))
   const [running, setRunning] = useState(false)
   const cloud = useCloudAlerts(state, running)
   const [error, setError] = useState(false)
   const [selectedId, setSelected] = useState(() => scenario.vehicles[1]?.id ?? scenario.vehicles[0].id)
-  const [camera, setCamera] = useState<'driver' | 'chase' | 'follow' | 'route' | 'street'>('driver')
-  const [panel, setPanel] = useState<'Demo' | 'Controls' | 'Traffic' | 'Setup'>('Demo')
   const [history, setHistory] = useState<DemoEvent[]>([])
   const [paint, setPaint] = useState<Partial<Record<string, CarColor>>>({})
-  const [viewRange, setViewRange] = useState(550)
-  const [tilt, setTilt] = useState(6)
   const [mapZoom, setMapZoom] = useState(1)
   const [mapCenter, setMapCenter] = useState(ROAD_M / 2)
   const [spawnDirection, setSpawnDirection] = useState<Direction>('up')
@@ -138,6 +157,25 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const warning = useWarningSignals(alerts, running, signals, language)
   const perspective = camera === 'driver' || camera === 'chase'
   const { first: mapFirst, span: mapSpan } = mapWindow(mapZoom, mapCenter)
+
+  useEffect(() => {
+    if (returnFocus === 'scenario') scenarioButton.current?.focus({ preventScroll: true })
+    if (returnFocus === 'play') playButton.current?.focus({ preventScroll: true })
+  }, [returnFocus])
+
+  useEffect(() => {
+    function handleSpace(event: KeyboardEvent) {
+      if (event.code !== 'Space' || event.defaultPrevented || event.repeat ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const target = event.target
+      if (target instanceof Element && target.closest('button, input, select, textarea, a, summary, [contenteditable], .street-map')) return
+      if (!playButton.current || playButton.current.disabled) return
+      event.preventDefault()
+      playButton.current.click()
+    }
+    window.addEventListener('keydown', handleSpace)
+    return () => window.removeEventListener('keydown', handleSpace)
+  }, [])
 
   useEffect(() => {
     setHistory(current => collectDemoEvents(current, state, alerts))
@@ -196,14 +234,29 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const connection = cloud.mode === 'offline' ? 'Offline mode · local alerts' :
     cloud.mode === 'cloud' ? (running ? 'Cloud mode' : 'Cloud paused') :
     cloud.mode === 'connecting' ? (running ? 'Connecting to AWS' : 'Cloud ready') : 'Local mode'
+  const runStatus = error ? 'Error' : running ? 'Running' : state.now ? 'Paused' : 'Ready'
+
+  function panelAttributes(name: Panel) {
+    return {
+      id: `${inspectorId}-${name}`,
+      'aria-labelledby': `${inspectorId}-tab-${name}`,
+      role: 'tabpanel',
+      hidden: panel !== name,
+      tabIndex: 0,
+    }
+  }
 
   return (
     <main className="grid">
       <section className="stage panel" aria-label={t('Highway simulator')}>
         <div className="stage-head">
+          <div className="stage-title">
+            <h2>{t('Highway simulator')}</h2>
+            <span className="run-state" data-running={running}><i />{t(runStatus)}</span>
+          </div>
           <label className="scenario-picker">
             <span>{t('Scenario')}</span>
-            <select aria-label={t('Scenario')} value={scenario.id} onChange={event => {
+            <select ref={scenarioButton} aria-label={t('Scenario')} value={scenario.id} onChange={event => {
               const next = SCENARIOS.find(item => item.id === event.target.value)
               if (next) choose(next)
             }}>
@@ -211,8 +264,9 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
             </select>
           </label>
           <div className="stage-actions" aria-label={t('Session')}>
-            <button className="reset-run" onClick={reset}>{t('Reset')}</button>
-            <button className="primary" disabled={error} onClick={toggleRun}>
+            <button className="reset-run" onClick={reset}><span aria-hidden="true">↺</span> {t('Reset')}</button>
+            <button ref={playButton} className="primary" aria-keyshortcuts="Space"
+              title={t('Start or pause with Space')} disabled={error} onClick={toggleRun}>
               <span aria-hidden="true">{running ? 'Ⅱ' : '▶'}</span> {t(running ? 'Pause' : state.now ? 'Resume' : 'Start')}
             </button>
           </div>
@@ -220,7 +274,7 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
         {error && <p role="alert" className="stage-error red">{t('Storage error. Reset to start a new run.')}</p>}
         <div className="road-field">
           {camera === 'street' ? <Suspense fallback={<p className="stage-error">{t('Loading street map…')}</p>}>
-            <StreetMap t={t} openRoute={() => setCamera('route')} />
+            <StreetMap t={t} openRoute={() => setView({ camera: 'route' })} />
           </Suspense> : <>
             <RoadCanvas state={state} alerts={alerts} selected={selected} running={running}
               driver={perspective} chase={camera === 'chase'} follow={camera === 'follow'} viewRange={viewRange} tilt={tilt}
@@ -238,9 +292,10 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
                 <i /><span role="status">{t(status)}</span>
               </div>
               {selectedAlert && <div className="hazard-metrics">
-                <span><b>{selectedAlert.timeToHazardS.toFixed(1)}</b> s</span>
-                <span><b>{Math.round(selectedAlert.distanceM)}</b> m</span>
+                <span><small>{t('Time to hazard')}</small><b>{selectedAlert.timeToHazardS.toFixed(1)}<em> s</em></b></span>
+                <span><small>{t('Distance')}</small><b>{Math.round(selectedAlert.distanceM)}<em> m</em></b></span>
               </div>}
+              {active && selectedVehicle && !selectedAlert && <small className="hazard-note">{t('No alert for this car')}</small>}
             </div>
             <div className="track-bottom">
               <span className="connection"><i />{t(connection)}</span>
@@ -249,23 +304,20 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
           </>}
         </div>
         <div className="camera-deck">
-          <div className="segmented" role="group" aria-label={t('Camera')}>
-            <button aria-pressed={camera === 'driver'} onClick={() => setCamera('driver')}>{t('Driver')}</button>
-            <button aria-pressed={camera === 'chase'} onClick={() => setCamera('chase')}>{t('Chase')}</button>
-            <button aria-pressed={camera === 'follow'} onClick={() => setCamera('follow')}>{t('Follow')}</button>
-            <button aria-pressed={camera === 'route'} onClick={() => setCamera('route')}>{t('Route')}</button>
-            <button aria-pressed={camera === 'street'} onClick={() => setCamera('street')}>{t('Map')}</button>
+          <div className="segmented" role="group" aria-label={t('View')}>
+            {views.map(([value, label]) => <button key={value} aria-pressed={camera === value}
+              onClick={() => setView({ camera: value })}>{t(label)}</button>)}
           </div>
           {perspective && <div className="camera-controls" aria-label={t('Driver camera adjustments')}>
             <label className="camera-setting">
               <span>{t('View range')} <strong>{viewRange} m</strong></span>
               <input type="range" min="250" max="1000" step="25" value={viewRange}
-                onChange={event => setViewRange(Number(event.target.value))} />
+                onChange={event => setView({ viewRange: Number(event.target.value) })} />
             </label>
             <label className="camera-setting">
               <span>{t('Camera tilt')} <strong>{tilt}°</strong></span>
               <input type="range" min="-10" max="25" value={tilt}
-                onChange={event => setTilt(Number(event.target.value))} />
+                onChange={event => setView({ tilt: Number(event.target.value) })} />
             </label>
           </div>}
           {camera === 'route' && <div className="camera-controls" role="group" aria-label={t('Map controls')}>
@@ -294,18 +346,31 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
             {cloudSample ? `${cloudSample.calculationMs.toFixed(3)} ms ${t('server')} · ${cloudSample.roundTripMs.toFixed(1)} ms ${t('RTT')}`
               : `${(local?.duration ?? 0).toFixed(3)} ms ${t('local')}`}
           </span>
+          <button className="inspector-jump" onClick={() => tabButtons.current[panel]?.focus()}>{t('Inspector')} ↓</button>
         </div>
       </section>
       <aside className="inspector panel" aria-label={t('Simulator controls')}>
-        <div className="inspector-tabs" role="group" aria-label={t('Simulator controls')}>
-          {(['Demo', 'Controls', 'Traffic', 'Setup'] as const).map(tab =>
-            <button key={tab} aria-pressed={panel === tab} onClick={() => setPanel(tab)}>{t(tab)}</button>,
+        <div className="inspector-tabs" role="tablist" aria-label={t('Simulator controls')}>
+          {panelNames.map((tab, index) =>
+            <button key={tab} ref={element => { if (element) tabButtons.current[tab] = element }}
+              id={`${inspectorId}-tab-${tab}`} role="tab" aria-selected={panel === tab}
+              aria-controls={`${inspectorId}-${tab}`} tabIndex={panel === tab ? 0 : -1}
+              onClick={() => setView({ panel: tab })}
+              onKeyDown={event => {
+                const targetIndex = nextTab(index, panelNames.length, event.key)
+                if (targetIndex === null) return
+                event.preventDefault()
+                const target = panelNames[targetIndex]
+                setView({ panel: target })
+                tabButtons.current[target]?.focus()
+              }}>{t(tab)}</button>,
           )}
         </div>
-        <div className="inspector-body" hidden={panel !== 'Demo'}>
-          <DemoPanel scenario={scenario} history={history} count={alerts.length} running={running} t={t} />
+        <div className="inspector-body" {...panelAttributes('Demo')}>
+          <DemoPanel scenario={scenario} history={history} vehicleCount={visibleVehicles.length}
+            alertCount={alerts.length} running={running} t={t} />
         </div>
-        <div className="inspector-body" hidden={panel !== 'Controls'}>
+        <div className="inspector-body" {...panelAttributes('Controls')}>
           <section className="instrument">
             <h2>{t('Vehicle controls')}</h2>
             <label className="field">{t('Selected vehicle')}
@@ -349,7 +414,7 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
             </div>
           </section>
         </div>
-        <div className="inspector-body" hidden={panel !== 'Setup'}>
+        <div className="inspector-body" {...panelAttributes('Setup')}>
           <section className="instrument">
             <h2>{t('Fog speed advisor')}</h2>
             <div className="advisor-speed">{safeSpeedKmh(visibility).toFixed(1)} <small>km/h</small></div>
@@ -376,9 +441,10 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
             <button disabled={!signals.sound && !signals.vibration} onClick={warning.testSignals}>{t('Test feedback')}</button>
           </section>
         </div>
-        <div className="inspector-body" hidden={panel !== 'Traffic'}>
+        <div className="inspector-body" {...panelAttributes('Traffic')}>
           <section className="instrument fleet">
             <h2>{t('Live vehicles')} <span>{visibleVehicles.length}</span></h2>
+            {!visibleVehicles.length && <p className="demo-empty">{t('No vehicles in open lanes')}</p>}
             <ul aria-label={t('Vehicle status')}>
               {visibleVehicles.map(car => {
                 const alert = alerts.find(item => item.vehicleId === car.id)

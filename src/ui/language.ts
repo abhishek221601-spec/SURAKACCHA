@@ -3,6 +3,9 @@ export type Translate = (label: string) => string
 
 const hindi: Record<string, string> = {
   'Simulator controls': 'सिमुलेटर नियंत्रण', 'Controls': 'नियंत्रण', 'Traffic': 'यातायात', 'Setup': 'सेटिंग',
+  'Inspector': 'निरीक्षक', 'View': 'दृश्य', 'Active alerts': 'सक्रिय चेतावनियाँ',
+  'Ready': 'तैयार', 'Running': 'चल रहा है', 'Paused': 'रुका हुआ है', 'Error': 'त्रुटि',
+  'Start or pause with Space': 'स्पेस से शुरू करें या रोकें', 'Time to hazard': 'ख़तरे तक समय', 'Distance': 'दूरी',
   'Demo': 'डेमो', 'Run timeline': 'सत्र का क्रम', 'Vehicles receiving alerts': 'चेतावनी प्राप्त कर रहे वाहन',
   'Stop detected': 'रुका हुआ वाहन मिला', 'Hazard confirmed': 'ख़तरे की पुष्टि हुई',
   'First amber warning': 'पहली पीली चेतावनी', 'First red warning': 'पहली लाल चेतावनी',
