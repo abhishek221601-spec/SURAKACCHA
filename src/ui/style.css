@@ -284,6 +284,38 @@ button.paint-chip[aria-pressed="true"] { outline: 2px solid var(--accent); outli
 .pair-warning.amber { background: #392e22; border-color: #ffd18285; }
 .pair-feedback { display: flex; gap: 7px; margin-top: 10px; }
 
+.telemetry-study {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 850px);
+  margin: 14px auto;
+}
+.telemetry-study .instrument { padding: clamp(14px, 3vw, 24px); min-width: 0; }
+.telemetry-study h2 { margin: 0 0 8px; }
+.telemetry-study p { margin-block: 8px 14px; }
+.telemetry-study .field { min-width: 0; margin-block: 12px; }
+.telemetry-study .primary { min-height: 48px; margin-block: 6px; }
+.study-summary, .study-imports {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 10px;
+  margin-block: 14px;
+}
+.study-summary > div {
+  display: grid;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-inset);
+}
+.study-summary strong { font-size: 1.3rem; }
+.study-summary span, .study-imports span { color: var(--muted); font-size: .83rem; }
+.study-imports input { max-width: 100%; }
+.study-results { overflow-x: auto; }
+.study-results table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.study-results caption { color: var(--muted); text-align: left; padding-block: 8px; }
+.study-results th, .study-results td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+
 @media (max-width: 840px) {
   .grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: max(390px, calc(100dvh - 76px)) auto; gap: 11px; }
   .inspector-body { overflow: visible; }

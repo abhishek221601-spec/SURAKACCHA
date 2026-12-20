@@ -20,6 +20,7 @@ import './style.css'
 
 const StreetMap = lazy(() => import('./StreetMap'))
 const PairDemo = lazy(() => import('./PairDemo'))
+const TelemetryTest = lazy(() => import('./TelemetryTest'))
 const colorNames = ['Mint', 'Blue', 'Violet', 'Gold', 'Pink', 'Silver']
 const panelNames = ['Demo', 'Controls', 'Traffic', 'Setup'] as const
 type Panel = typeof panelNames[number]
@@ -51,6 +52,7 @@ function App() {
   const [view, setView] = useState<ViewSettings>({ camera: 'driver', panel: 'Demo', viewRange: 550, tilt: 6 })
   const [returnFocus, setReturnFocus] = useState<ReturnFocus>(null)
   const pair = new URLSearchParams(window.location.search).get('pair')
+  const telemetry = new URLSearchParams(window.location.search).has('telemetry')
   const t = useMemo(() => translate(language), [language])
   const root = useRef<HTMLDivElement>(null)
 
@@ -88,9 +90,9 @@ function App() {
   return <div ref={root} className={expanded ? 'shell expanded' : 'shell'}>
     <header className="masthead">
       <h1 className="brand"><span className="sign" aria-hidden="true"><span /></span> <span>SURAKACCHA</span></h1>
-      <span className="mode"><i /> {t('Simulation')}</span>
-      <a className="pair-entry" href={pair === null ? '?pair' : window.location.pathname}>
-        {t(pair === null ? 'Pair devices' : 'Simulator')}
+      <span className="mode"><i /> {t(telemetry ? 'Speed study' : 'Simulation')}</span>
+      <a className="pair-entry" href={pair === null && !telemetry ? '?pair' : window.location.pathname}>
+        {t(pair === null && !telemetry ? 'Pair devices' : 'Simulator')}
       </a>
       <select className="language-select" aria-label={t('Language')} value={language}
         onChange={event => setLanguage(event.target.value === 'hi' ? 'hi' : 'en')}>
@@ -100,7 +102,9 @@ function App() {
         <span aria-hidden="true">⛶</span> {t(fullscreen || expanded ? 'Exit full screen' : 'Full screen')}
       </button>
     </header>
-    {pair === null ? <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
+    {telemetry ? <Suspense fallback={<main className="pair-onboard panel">{t('Loading…')}</main>}>
+      <TelemetryTest t={t} />
+    </Suspense> : pair === null ? <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
       visibility={visibility} setVisibility={setVisibility} language={language} layout={layout} setLayout={setLayout}
       view={view} setView={update => setView(current => ({ ...current, ...update }))} returnFocus={returnFocus}
       reset={() => { setReturnFocus('play'); setRun(value => value + 1) }}
@@ -433,6 +437,9 @@ function SimulationView({
               {t('Assumptions, advisory only, not a legal speed limit.')}</p>
           </section>
           <RoadSettings layout={layout} onLayout={setLayout} t={t} />
+          <section className="instrument">
+            <a className="map-credit" href="?telemetry">{t('Vehicle telemetry test')}</a>
+          </section>
           <section className="instrument signals">
             <h2>{t('Alert feedback')}</h2>
             <label><input type="checkbox" checked={signals.sound} onChange={event => {

@@ -33,6 +33,8 @@ Optional cloud timing uses the deployed demo endpoint in `amplify_outputs.json`.
 
 ## Demo
 
+For a controlled private course, see [the two-phone speed recording guide](LIVE_TELEMETRY.md). It covers post-run comparison and optional private AWS storage.
+
 For one simulated run shared across two phones, use **Pair devices** and follow [the two-phone demo guide](PAIR_DEMO.md). It covers a private Wi-Fi rehearsal and using separate internet connections.
 
 Choose **Sudden stop** and press **Start**. Watch the pending marker become confirmed and the following cars show a distance and time to hazard. Try changing visibility, then choose **All-clear** to see the marker disappear after three qualifying passes.

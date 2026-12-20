@@ -9,3 +9,4 @@ cdk.out/
 .npm/
 /results/scorecard.md
 /results/scorecard.json
+surakaccha-*-speed.json
