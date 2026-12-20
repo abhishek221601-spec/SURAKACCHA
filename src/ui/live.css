@@ -1,0 +1,15 @@
+.drive { max-width: 540px; margin: 3vh auto; }
+.drive .panel { padding: clamp(16px, 4vw, 28px); display: grid; gap: 16px; }
+.drive h2 { font-size: 1.75rem; letter-spacing: -.04em; }
+.drive small, .drive a { color: var(--accent); letter-spacing: .06em; }
+.drive p { color: var(--muted); }
+.drive button { min-height: 48px; }
+.drive .gap, .drive .speeds > div { background: var(--surface-inset); border-radius: 14px; padding: 16px; text-align: center; }
+.drive strong { display: block; font-size: 2rem; font-variant-numeric: tabular-nums; }
+.drive strong small { font-size: .9rem; }
+.drive .gap strong { font-size: clamp(3rem, 12vw, 5rem); line-height: 1.25; }
+.speeds { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+.drive-status { padding: 14px; border-radius: 10px; background: var(--selected); text-align: center; font-weight: 650; }
+.drive-status.slow, .drive-status.stop { color: var(--base); font-size: 1.4rem; background: var(--amber); }
+.drive-status.stop { background: var(--red); }
+.drive [role=alert] { color: var(--red); }

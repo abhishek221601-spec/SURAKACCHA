@@ -21,6 +21,7 @@ import './style.css'
 const StreetMap = lazy(() => import('./StreetMap'))
 const PairDemo = lazy(() => import('./PairDemo'))
 const TelemetryTest = lazy(() => import('./TelemetryTest'))
+const LiveDrive = lazy(() => import('./LiveDrive'))
 const colorNames = ['Mint', 'Blue', 'Violet', 'Gold', 'Pink', 'Silver']
 const panelNames = ['Demo', 'Controls', 'Traffic', 'Setup'] as const
 type Panel = typeof panelNames[number]
@@ -53,6 +54,7 @@ function App() {
   const [returnFocus, setReturnFocus] = useState<ReturnFocus>(null)
   const pair = new URLSearchParams(window.location.search).get('pair')
   const telemetry = new URLSearchParams(window.location.search).has('telemetry')
+  const live = new URLSearchParams(window.location.search).has('live')
   const t = useMemo(() => translate(language), [language])
   const root = useRef<HTMLDivElement>(null)
 
@@ -90,9 +92,10 @@ function App() {
   return <div ref={root} className={expanded ? 'shell expanded' : 'shell'}>
     <header className="masthead">
       <h1 className="brand"><span className="sign" aria-hidden="true"><span /></span> <span>SURAKACCHA</span></h1>
-      <span className="mode"><i /> {t(telemetry ? 'Speed study' : 'Simulation')}</span>
-      <a className="pair-entry" href={pair === null && !telemetry ? '?pair' : window.location.pathname}>
-        {t(pair === null && !telemetry ? 'Pair devices' : 'Simulator')}
+      <span className="mode"><i /> {live ? 'GPS' : t(telemetry ? 'Speed study' : 'Simulation')}</span>
+      {!live && <a className="pair-entry" href="?live">{language === 'hi' ? 'लाइव ड्राइव' : 'Live drive'}</a>}
+      <a className="pair-entry" href={pair === null && !telemetry && !live ? '?pair' : window.location.pathname}>
+        {t(pair === null && !telemetry && !live ? 'Pair devices' : 'Simulator')}
       </a>
       <select className="language-select" aria-label={t('Language')} value={language}
         onChange={event => setLanguage(event.target.value === 'hi' ? 'hi' : 'en')}>
@@ -102,7 +105,8 @@ function App() {
         <span aria-hidden="true">⛶</span> {t(fullscreen || expanded ? 'Exit full screen' : 'Full screen')}
       </button>
     </header>
-    {telemetry ? <Suspense fallback={<main className="pair-onboard panel">{t('Loading…')}</main>}>
+    {live ? <Suspense fallback={<main>{t('Loading…')}</main>}><LiveDrive language={language} /></Suspense>
+    : telemetry ? <Suspense fallback={<main className="pair-onboard panel">{t('Loading…')}</main>}>
       <TelemetryTest t={t} />
     </Suspense> : pair === null ? <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
       visibility={visibility} setVisibility={setVisibility} language={language} layout={layout} setLayout={setLayout}

@@ -1,9 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { PairRooms } from './pairRooms'
+import { live, memoryRooms } from './live'
 
 export function isPairRequest(url = '') {
   const path = url.split('?')[0]
-  return path === '/api/pair' || path.startsWith('/api/pair/')
+  return path === '/api/live' || path === '/api/pair' || path.startsWith('/api/pair/')
 }
 
 function json(response: ServerResponse, status: number, data: unknown) {
@@ -32,11 +33,16 @@ async function requestBody(request: IncomingMessage): Promise<{ action?: unknown
 }
 
 export function createPairApi(rooms = new PairRooms()) {
+  const sessions = memoryRooms()
   return async (request: IncomingMessage, response: ServerResponse) => {
     const path = request.url?.split('?')[0]
     const id = path?.match(/^\/api\/pair\/([a-f0-9-]{36})$/)?.[1]
     const host = request.headers.authorization?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1]
     try {
+      if (path === '/api/live' && request.method === 'POST') {
+        const result = await live(sessions, await requestBody(request))
+        return json(response, result.status, result.data)
+      }
       if (request.method === 'POST' && path === '/api/pair') {
         if (!await requestBody(request)) return json(response, 400, { error: 'Invalid request' })
         const room = rooms.create()
