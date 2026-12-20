@@ -253,7 +253,11 @@ button.paint-chip[aria-pressed="true"] { outline: 2px solid var(--accent); outli
 
 .pair-start { display: grid; grid-template-columns: 1.6fr 1fr; max-width: 1050px; margin: 4vh auto; overflow: hidden; }
 .pair-preview { position: relative; min-height: clamp(380px, 65vh, 690px); }
-.pair-preview .road, .road.paired-perspective { cursor: default; }
+.pair-preview .road, .road.paired-perspective { cursor: default; height: calc(100% - 46px); }
+.pair-preview, .station-preview, .road-field:has(.paired-perspective) { background: #101622; }
+.pair-camera { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; padding: 3px; gap: 2px; border-radius: 12px; background: #101622ee; }
+.pair-camera button { border: 0; background: transparent; min-height: 32px; font-size: .8rem; padding: 4px 10px; }
+.pair-camera button[aria-pressed=true] { background: #41345a; color: #e7d5ff; }
 .pair-start section { align-self: center; padding: clamp(18px, 3vw, 36px); }
 .pair-start h2 { font-size: 1.8rem; letter-spacing: -.04em; }
 .pair-start p { margin: 18px 0 10px; color: var(--muted); }

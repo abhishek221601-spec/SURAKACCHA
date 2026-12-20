@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PAIR_FOLLOWER, PAIR_LEAD, pairMotion } from '../pair/types'
 import { createSimulation, makeVehicle } from '../sim/simulator'
 import { drawDriverView } from './driverView'
@@ -12,6 +12,7 @@ type Props = { language: Language; active?: boolean } & (
 )
 
 export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
+  const [view, setView] = useState<'road' | 'wide' | 'overhead'>('road')
   const canvas = useRef<HTMLCanvasElement>(null)
   const clock = useRef({ elapsedMs, gps, received: performance.now() })
   const travelled = useRef(0)
@@ -64,7 +65,7 @@ export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
       context.setTransform(scale, 0, 0, scale, 0, 0)
       if (width && height) drawDriverView(context, width, height, {
         state, alerts: [], selected: chaser.id, visibility: 180, viewRange: 210, tilt: 10,
-        paired: true, chase: false, layout: { up: 1, down: 1 },
+        paired: true, pairView: view, chase: false, layout: { up: 1, down: 1 },
         pairWarning: live ? gps?.event?.kind : elapsedMs === null ? undefined : 'stop',
         motionTime: animate ? now : undefined,
         gpsLabels: live ? {
@@ -77,10 +78,17 @@ export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
     }
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [language, active])
+  }, [language, active, view])
 
-  if (elapsedMs === undefined) return <canvas ref={canvas} className="road paired-perspective"
-    aria-label={language === 'hi' ? 'दोनों गाड़ियों का GPS दृश्य' : 'GPS view of Leader and Chaser'} />
-  return <canvas ref={canvas} className="road paired-perspective" aria-label={language === 'hi'
-    ? 'आगे और पीछे की दो गाड़ियों का सिमुलेशन' : 'Leader and Chaser on the simulated highway'} />
+  const hi = language === 'hi'
+  const labels = hi ? { road: 'सड़क', wide: 'विस्तृत', overhead: 'ऊपर से' } :
+    { road: 'Road', wide: 'Wide', overhead: 'Overhead' }
+  return <>
+    <canvas ref={canvas} className="road paired-perspective" aria-label={hi
+      ? 'आगे और पीछे की गाड़ियों का दृश्य' : 'Leader and Chaser road view'} />
+    <div className="pair-camera" role="group" aria-label={hi ? 'कैमरा' : 'Camera'}>
+      {(['road', 'wide', 'overhead'] as const).map(mode =>
+        <button key={mode} aria-pressed={view === mode} onClick={() => setView(mode)}>{labels[mode]}</button>)}
+    </div>
+  </>
 }

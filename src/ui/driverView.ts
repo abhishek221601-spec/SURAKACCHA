@@ -130,6 +130,7 @@ export function drawDriverView(
     viewRange: number; tilt: number;
     chase: boolean; layout: RoadLayout; paint: Partial<Record<string, CarColor>>; t: Translate;
     paired?: boolean
+    pairView?: 'road' | 'wide' | 'overhead'
     pairWarning?: 'stop' | 'slow'
     motionTime?: number
     gpsLabels?: Record<string, string>
@@ -150,15 +151,18 @@ export function drawDriverView(
   const edge = right * laneUnit
   const centre = median * heading * laneUnit
   const egoLane = layout[ego.direction] ? lanePosition(ego, layout) * heading * laneUnit : 0
-  const near = options.paired ? -viewRange * .04 : chase ? -viewRange * .21 : -38
-  const horizon = height * (.34 - (tilt + 10) / 35 * .23)
-  const unit = Math.min(width * .136, 150) * Math.min(1.25, 4 / (layout.up + layout.down))
+  const overhead = options.pairView === 'overhead'
+  const wide = options.pairView === 'wide'
+  const near = overhead ? -55 : options.paired ? -viewRange * (wide ? .09 : .04) : chase ? -viewRange * .21 : -38
+  const horizon = overhead ? 0 : height * (.34 - (tilt + 10) / 35 * .23)
+  const unit = Math.min(width * (wide ? .105 : overhead ? .2 : .136), 150) * Math.min(1.25, 4 / (layout.up + layout.down))
   const depth = viewRange * .29
-  const scaleAt = (distance: number) => depth / (depth + distance)
+  const scaleAt = (distance: number) => overhead ? 1 : depth / (depth + distance)
   const farScale = scaleAt(viewRange)
   const ratio = scaleAt(near) - farScale
   const xAt = (x: number, distance: number) => width / 2 + (x - egoLane) * unit * scaleAt(distance)
-  const yAt = (distance: number) => horizon + (height - horizon) * (scaleAt(distance) - farScale) / ratio
+  const yAt = (distance: number) => overhead ? height * (.82 - distance / 140 * .61) :
+    horizon + (height - horizon) * (scaleAt(distance) - farScale) / ratio
   const signed = (positionM: number) => (positionM - station) * heading
   const haze = Math.max(0, (175 - visibility) / 175)
 
@@ -173,7 +177,10 @@ export function drawDriverView(
     ctx.fill()
   }
 
-  terrain(ctx, width, height, horizon, options.paired)
+  if (overhead) {
+    ctx.fillStyle = '#1b3936'
+    ctx.fillRect(0, 0, width, height)
+  } else terrain(ctx, width, height, horizon, options.paired)
   const road = ctx.createLinearGradient(0, horizon, 0, height)
   road.addColorStop(0, '#4f5c6d')
   road.addColorStop(.58, '#273240')
@@ -268,7 +275,7 @@ export function drawDriverView(
     const isEgo = car.id === ego.id
     const x = xAt(lanePosition(car, layout) * heading * laneUnit, distance)
     const y = yAt(distance)
-    const size = options.paired
+    const size = overhead ? Math.min(.95, height / 480) : options.paired
       ? Math.min(1.36, Math.max(.82, width / 480)) * (isEgo ? 1.12 : Math.sqrt(scaleAt(distance)))
       : carSize * scaleAt(distance) * (isEgo ? 1.12 : 1)
     const alert = alertById.get(car.id)
@@ -300,7 +307,17 @@ export function drawDriverView(
       ctx.fill()
       ctx.shadowBlur = 0
     }
-    body(ctx, color, isEgo, car.direction !== ego.direction, gpsLabel === undefined ? car.speedKmh === 0 : gpsLabel === '0')
+    if (overhead) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      ctx.roundRect(-14, -42, 28, 48, 8)
+      ctx.fill()
+      ctx.fillStyle = '#162637'
+      ctx.fillRect(-11, -34, 22, 9)
+      ctx.fillRect(-11, -10, 22, 7)
+      ctx.fillStyle = signal ?? '#ef8096'
+      ctx.fillRect(-12, 1, 24, 3)
+    } else body(ctx, color, isEgo, car.direction !== ego.direction, gpsLabel === undefined ? car.speedKmh === 0 : gpsLabel === '0')
     if (signal) {
       ctx.strokeStyle = signal
       ctx.lineWidth = 2
