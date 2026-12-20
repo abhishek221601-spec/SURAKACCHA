@@ -11,5 +11,12 @@
 .drive-status { padding: 14px; border-radius: 10px; background: var(--selected); text-align: center; font-weight: 650; }
 .drive-status.slow, .drive-status.stop { color: var(--base); font-size: 1.4rem; background: var(--amber); }
 .drive-status.stop { background: var(--red); }
-.drive [role=alert] { color: var(--red); }
+.drive p[role=alert] { color: var(--red); }
+.pair-presence { color: var(--green); font-size: .88rem; }
+.drive .panel:has(.road-strip) { gap: 10px; padding: 14px; }
+.drive-status.stop { background: #ff8790; box-shadow: 0 0 24px #ff536633; }
+.drive-status.stop::before, .drive-status.slow::before { content: '!'; display: inline-grid; place-items: center; margin-right: .5rem; width: 1.4em; height: 1.4em; border-radius: 50%; border: 2px solid currentColor; }
+.speeds [data-car] { color: var(--car-color); }
+.speeds span { font-size: .8rem; color: var(--muted); }
+.drive .speeds small { color: var(--muted); }
 .drive svg { justify-self: center; max-width: 100%; height: auto; border-radius: 12px; }

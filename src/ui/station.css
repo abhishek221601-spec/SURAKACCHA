@@ -6,9 +6,20 @@
 .station p { color: var(--muted); }
 .station a { color: var(--accent); }
 .station-choice, .station-card { display: grid; justify-items: center; align-content: center; gap: 16px; padding: 20px; text-align: center; }
-.station-choice { min-height: 300px; }
+.station-choice { grid-template-columns: 1.4fr 1fr; padding: 0; overflow: hidden; align-items: center; }
+.station-preview { position: relative; width: 100%; height: clamp(350px, 61dvh, 640px); }
+.station-preview span, .road-range { position: absolute; top: 12px; left: 12px; padding: 7px 10px; background: #101827dc; border: 1px solid #cdeaff30; border-radius: 9px; color: #e4efff; font-size: .8rem; font-weight: 600; }
+.station-actions { display: grid; gap: 14px; padding: 24px; justify-items: center; }
 .station-choice button { width: min(100%, 340px); }
-.station-layout { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 14px; }
+.station-layout { display: grid; grid-template-columns: 1fr 1.65fr 1fr; gap: 14px; }
+[data-car=lead] { --car-color: #9eeed0; }
+[data-car=follower] { --car-color: #c7a6ff; }
+.station-card h3 { color: var(--car-color); font-size: 1.2rem; }
+.station-card h3::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: currentColor; }
+.station-card .station-speed { font-size: clamp(1.6rem, 3vw, 2.6rem); }
+.station-speed small { font-size: .9rem; color: var(--muted); }
+.road-strip[data-warning] { outline: 3px solid var(--amber); outline-offset: -3px; }
+.road-strip[data-warning=stop] { outline-color: var(--red); box-shadow: 0 0 30px #ff647440; }
 .station-card { min-width: 0; }
 .station-card svg { max-width: 100%; height: auto; border-radius: 12px; }
 .station-card .online { color: var(--green); }
@@ -24,8 +35,13 @@
 .gps-gap b { font-size: 1.15rem; }
 .station-speed { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 @media(max-width:780px) {
+  .station-choice { grid-template-columns: 1fr; gap: 0; }
+  .station-preview { height: clamp(260px, 40dvh, 400px); }
+  .station-actions { padding: 16px; }
   .station-layout { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .station-layout .road-strip { grid-column: 1/-1; min-height: 320px; }
   .station-card { padding: 10px; gap: 8px; }
   .station-card:has(svg) { grid-column: 1/-1; }
+  .station-layout .road-strip { min-height: clamp(320px, 47dvh, 520px); }
+  .station-card:has(svg) .station-speed { display: none; }
 }

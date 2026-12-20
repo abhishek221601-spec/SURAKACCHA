@@ -16,7 +16,8 @@ it('keeps measured stops distinct from missing and estimated speeds', () => {
 })
 
 it('preserves actual separation while fitting the illustration and pauses stale motion', () => {
-  expect(gpsMotion(reading)).toMatchObject({ displayGap: 82, animate: true })
+  expect(gpsMotion(reading)).toMatchObject({ gap: 82, animate: true })
+  expect(gpsMotion({ ...reading, gap: 190 }).displayGap).toBeGreaterThan(gpsMotion({ ...reading, gap: 150 }).displayGap!)
   expect(gpsMotion({ ...reading, gap: 0 })).toMatchObject({ gap: 0, displayGap: 30 })
   expect(gpsMotion({ ...reading, gap: 450 })).toMatchObject({ gap: 450, displayGap: 125 })
   expect(gpsMotion({ ...reading, age: 5 }).animate).toBe(false)

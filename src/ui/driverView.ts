@@ -76,10 +76,11 @@ function body(ctx: CanvasRenderingContext2D, color: string, ego: boolean, oncomi
   }
 }
 
-function terrain(ctx: CanvasRenderingContext2D, width: number, height: number, horizon: number) {
+function terrain(ctx: CanvasRenderingContext2D, width: number, height: number, horizon: number, dusk = false) {
   const sky = ctx.createLinearGradient(0, 0, 0, height)
-  sky.addColorStop(0, '#162337')
-  sky.addColorStop(horizon / height, '#75879a')
+  sky.addColorStop(0, dusk ? '#111c3b' : '#162337')
+  if (dusk) sky.addColorStop(horizon / height * .65, '#735989')
+  sky.addColorStop(horizon / height, dusk ? '#f7ab8e' : '#75879a')
   sky.addColorStop(Math.min(.82, horizon / height + .25), '#354556')
   sky.addColorStop(1, '#182331')
   ctx.fillStyle = sky
@@ -90,6 +91,16 @@ function terrain(ctx: CanvasRenderingContext2D, width: number, height: number, h
   light.addColorStop(1, '#8ba6c800')
   ctx.fillStyle = light
   ctx.fillRect(0, 0, width, Math.min(height, horizon + 90))
+  if (dusk) {
+    ctx.save()
+    ctx.shadowBlur = 24
+    ctx.shadowColor = '#ffbc90'
+    ctx.fillStyle = '#ffe5ba'
+    ctx.beginPath()
+    ctx.arc(width * .31, horizon * .76, Math.min(width * .042, horizon * .19), 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
 
   for (const [index, tone] of ['#4c5f73', '#35465b'].entries()) {
     const baseline = horizon + index * height * .034
@@ -119,6 +130,8 @@ export function drawDriverView(
     viewRange: number; tilt: number;
     chase: boolean; layout: RoadLayout; paint: Partial<Record<string, CarColor>>; t: Translate;
     paired?: boolean
+    pairWarning?: 'stop' | 'slow'
+    motionTime?: number
     gpsLabels?: Record<string, string>
   },
   positions: ReadonlyMap<string, number>,
@@ -160,7 +173,7 @@ export function drawDriverView(
     ctx.fill()
   }
 
-  terrain(ctx, width, height, horizon)
+  terrain(ctx, width, height, horizon, options.paired)
   const road = ctx.createLinearGradient(0, horizon, 0, height)
   road.addColorStop(0, '#4f5c6d')
   road.addColorStop(.58, '#273240')
@@ -176,12 +189,35 @@ export function drawDriverView(
   strip(-edge + .04, -edge + .09, near, viewRange, '#a4b5a3')
   strip(edge - .09, edge - .04, near, viewRange, '#a4b5a3')
 
-  const stripeInterval = 42
+  const warningColor = options.pairWarning === 'stop' ? colors.red : colors.amber
+  if (options.paired) {
+    const glow = options.pairWarning ? warningColor : '#7ae9dd'
+    const path = ctx.createLinearGradient(0, horizon, 0, height)
+    path.addColorStop(0, glow + '04')
+    path.addColorStop(.72, glow + (options.pairWarning ? '4a' : '22'))
+    path.addColorStop(1, glow + '00')
+    strip(egoLane - .42, egoLane + .42, near, viewRange, path)
+    for (const side of [-1, 1]) {
+      const rail = side * (edge + .32)
+      strip(rail - .032, rail + .032, near, viewRange, '#91a7bd')
+      strip(rail - .012, rail + .012, near, viewRange, '#e0e9ff')
+    }
+  }
+  const stripeInterval = options.paired ? 16 : 42
   const phase = ((station * heading) % stripeInterval + stripeInterval) % stripeInterval
   for (let start = Math.floor(near / stripeInterval) * stripeInterval - phase; start < viewRange; start += stripeInterval) {
     const from = Math.max(near, start)
     const to = Math.min(start + 17, viewRange)
     if (to <= from) continue
+    if (options.paired) {
+      const end = Math.min(start + 6, viewRange)
+      if (end > from) {
+        for (const side of [-1, 1]) {
+          const line = egoLane + side * .44
+          strip(line - .014, line + .014, from, end, options.pairWarning ? warningColor : '#a0e3e8ad')
+        }
+      }
+    }
     for (let boundary = left + 1; boundary < right; boundary++) {
       if (boundary === median) continue
       const x = boundary * heading * laneUnit
@@ -232,14 +268,38 @@ export function drawDriverView(
     const isEgo = car.id === ego.id
     const x = xAt(lanePosition(car, layout) * heading * laneUnit, distance)
     const y = yAt(distance)
-    const size = carSize * scaleAt(distance) * (isEgo ? 1.12 : 1)
+    const size = options.paired
+      ? Math.min(1.36, Math.max(.82, width / 480)) * (isEgo ? 1.12 : Math.sqrt(scaleAt(distance)))
+      : carSize * scaleAt(distance) * (isEgo ? 1.12 : 1)
     const alert = alertById.get(car.id)
     const hazard = hazardById.get(car.id)
-    const signal = hazard ? colors[hazard.status === 'confirmed' ? 'red' : 'amber'] : alert ? colors[alert.level] : undefined
+    const signal = options.pairWarning && !isEgo ? warningColor :
+      hazard ? colors[hazard.status === 'confirmed' ? 'red' : 'amber'] : alert ? colors[alert.level] : undefined
     const color = paint[car.id] ?? (isEgo ? '#a7cafa' : '#b9c6d5')
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(size, size)
+    if (options.motionTime !== undefined && car.speedKmh > 0) {
+      const phase = (options.motionTime * car.speedKmh / 36000) % 1
+      const trail = ctx.createLinearGradient(0, 0, 0, 32)
+      trail.addColorStop(0, color + 'a0')
+      trail.addColorStop(1, color + '00')
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = trail
+        ctx.fillRect(side * 18, 2, 3, 31)
+        ctx.fillStyle = color
+        ctx.fillRect(side * 25, -20 + phase * 38, 1.6, 8)
+      }
+    }
+    if (options.pairWarning && !isEgo) {
+      ctx.shadowColor = warningColor
+      ctx.shadowBlur = 22
+      ctx.fillStyle = warningColor + '88'
+      ctx.beginPath()
+      ctx.ellipse(0, -5, 33, 13, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.shadowBlur = 0
+    }
     body(ctx, color, isEgo, car.direction !== ego.direction, gpsLabel === undefined ? car.speedKmh === 0 : gpsLabel === '0')
     if (signal) {
       ctx.strokeStyle = signal
@@ -256,7 +316,7 @@ export function drawDriverView(
         : isEgo ? `${car.id}  ·  ${car.speedKmh} km/h`
         : hazard ? `${t('Stopped')} · ${Math.abs(Math.round(distance))} m`
         : `${car.id}  ·  ${Math.round(distance)} m`
-      const labelY = isEgo ? y + 23 : y - size * 46 - 7
+      const labelY = isEgo ? Math.min(height - 13, y + 23) : y - size * 46 - 12
       ctx.font = `${isEgo ? '700 12px' : '600 10px'} ui-monospace, monospace`
       const labelWidth = ctx.measureText(label).width
       ctx.fillStyle = '#111c2be8'

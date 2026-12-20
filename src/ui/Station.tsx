@@ -6,6 +6,7 @@ import { useWarningSignals } from './useWarningSignals'
 import './station.css'
 import { PairRoad } from './PairRoad'
 import { gpsSpeed } from './gpsRoad'
+import { ALERT_RADIUS_M } from '../pair/types'
 
 type Access = { id: string; key: string; leadInvite?: string; invite?: string }
 const roles = ['lead', 'follower'] as const
@@ -13,8 +14,9 @@ const feedback = { sound: true, vibration: true, voice: false }
 
 export function GpsRoad({ data, language }: { data?: Reading; language: Language }) {
   const hi = language === 'hi'
-  return <div className="road-strip pair-preview">
+  return <div className="road-strip pair-preview" data-warning={data?.event?.kind}>
     <PairRoad gps={data} language={language} />
+    <div className="road-range">{hi ? 'चेतावनी' : 'Alert range'} · {ALERT_RADIUS_M} m</div>
     <div className="pair-gap gps-gap">
       <span>{data?.gap == null ? (hi ? 'GPS की प्रतीक्षा' : 'Awaiting GPS') : (hi ? 'सीधी दूरी' : 'GPS gap')}</span>
       <b>{data?.gap == null ? '—' : Math.round(data.gap)} m</b>
@@ -124,6 +126,11 @@ export function Station({ language, host, send }: { language: Language; host: bo
     {problem && <p role="alert">{problem === 'expired' ? tr('Invite expired or already used', 'लिंक समाप्त या इस्तेमाल हुआ') : tr('Server unavailable · retrying requires a connection', 'सर्वर उपलब्ध नहीं है')}</p>}
     {ended ? <p>{tr('Session ended', 'सत्र समाप्त हुआ')} {host && <a href="?live&host">{tr('Start again', 'फिर शुरू करें')}</a>}</p>
       : !access ? <div className="station-choice panel">
+        <div className="station-preview">
+          <PairRoad language={language} elapsedMs={null} />
+          <span>{tr('Simulation preview', 'सिमुलेशन का पूर्वावलोकन')}</span>
+        </div>
+        <div className="station-actions">
         {host ? <>
           <p>{tr('Choose a session. Each phone gets its own QR code and private link.', 'सत्र चुनें। दोनों फ़ोन को अलग QR कोड और निजी लिंक मिलेंगे।')}</p>
           <button className="primary" disabled={busy} onClick={() => void connect(true)}>{tr('Start simulation', 'सिमुलेशन शुरू करें')}</button>
@@ -132,20 +139,22 @@ export function Station({ language, host, send }: { language: Language; host: bo
           <p>{tr('Parked demo · Follow the computer simulation. GPS stays off.', 'खड़ी गाड़ी का डेमो · कंप्यूटर सिमुलेशन देखें। GPS बंद रहेगा।')}</p>
           <button className="primary" disabled={busy || !token} onClick={() => void connect(true)}>{tr('Join simulation', 'सिमुलेशन से जुड़ें')}</button>
         </>}
+        </div>
       </div> : <>
         <div className="station-layout">
-          {demo ? <div className="road-strip pair-preview">
+          {demo ? <div className="road-strip pair-preview" data-warning={data?.event?.kind}>
             <PairRoad language={language} active={!!data} elapsedMs={data?.event ? data.now - data.event.time : null} />
+            <div className="road-range">{tr('Alert range', 'चेतावनी')} · {ALERT_RADIUS_M} m</div>
             <div className="pair-gap">{data?.gap == null ? '—' : Math.round(data.gap)} m</div>
           </div> : <GpsRoad data={data} language={language} />}
           {roles.map(role => {
             const status = data?.phones[role]
             const invite = role === 'lead' ? access.leadInvite : access.invite
             const url = location.origin + location.pathname + '?live&seat=' + role + (demo ? '&demo' : '') + '#' + access.id + '.' + invite
-            return <section key={role} className="panel station-card">
+            return <section key={role} className="panel station-card" data-car={role}>
               <h3>{names[role]}</h3>
               <span className={status}>{status ? labels[status] : '…'}</span>
-              {!demo && status === 'online' && <strong className="station-speed">{gpsSpeed(data, role)} km/h</strong>}
+              {(demo || status === 'online') && <strong className="station-speed">{gpsSpeed(data, role)} <small>km/h</small></strong>}
               {host && status === 'waiting' && invite && <>
                 <QRCodeSVG value={url} marginSize={4} size={218} />
                 <button onClick={async () => {
@@ -171,7 +180,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
             <button className="brake" disabled={busy || !data || !!data.event} onClick={() => void control('stop')}>{tr('Simulate sudden stop', 'अचानक रोकें')}</button>
             <button disabled={busy} onClick={() => void control('reset')}>{tr('Reset traffic', 'यातायात रीसेट करें')}</button>
           </>}
-          {feedbackOn && <button onClick={signals.testSignals}>{tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें')}</button>}
+          {feedbackOn && <button onClick={signals.testSignals}>{signals.canVibrate ? tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें') : tr('Test sound · vibration unavailable', 'ध्वनि जाँचें · कंपन उपलब्ध नहीं')}</button>}
         </footer>
       </>}
   </main>

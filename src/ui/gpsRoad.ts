@@ -1,4 +1,5 @@
 import type { Reading } from './LiveDrive'
+import { ALERT_RADIUS_M } from '../pair/types'
 
 type Role = 'lead' | 'follower'
 
@@ -18,7 +19,7 @@ export function gpsMotion(data?: Reading) {
     follower: data?.follower ?? data?.estimated?.follower ?? null,
     gap,
     // Keep both sprites legible at very short and long distances.
-    displayGap: gap === null ? null : Math.max(30, Math.min(125, gap)),
+    displayGap: gap === null ? null : 30 + 95 * Math.min(1, gap / ALERT_RADIUS_M),
     animate: Boolean(fresh),
   }
 }

@@ -4,6 +4,7 @@ import { useWarningSignals } from './useWarningSignals'
 import { QRCodeSVG } from 'qrcode.react'
 import { Station, GpsRoad } from './Station'
 import { gpsSpeed } from './gpsRoad'
+import { ALERT_RADIUS_M } from '../pair/types'
 import './live.css'
 
 type Session = { id: string; key: string; invite?: string }
@@ -177,7 +178,8 @@ function GpsPhone({ language }: { language: Language }) {
     : reading.lead == null || reading.follower == null ? tr('GPS speed unavailable · alerts paused', 'GPS गति उपलब्ध नहीं · चेतावनी रुकी है')
     : Math.max(reading.accuracy?.lead ?? 0, reading.accuracy?.follower ?? 0) > 20 ? tr('Low GPS accuracy · alerts paused', 'GPS सटीकता कम · चेतावनी रुकी है')
     : !reading.aligned ? tr('Direction uncertain · alerts paused', 'दिशा अनिश्चित · चेतावनी रुकी है')
-    : tr('Both phones reporting', 'दोनों फ़ोन जुड़े हैं')
+    : reading.gap > ALERT_RADIUS_M ? tr('Outside alert range', 'चेतावनी सीमा से बाहर')
+    : tr('In range · monitoring speed', 'सीमा में · गति की निगरानी जारी')
   if (new URLSearchParams(location.search).has('connect') && !following) {
     return <main className="drive">
       <section className="panel">
@@ -204,7 +206,8 @@ function GpsPhone({ language }: { language: Language }) {
             ? tr('Join, share GPS & enable alerts', 'जुड़ें और GPS व चेतावनी चालू करें')
             : invitation ? tr('Join & share GPS', 'जुड़ें और GPS साझा करें') : tr('Share GPS & create invite', 'GPS साझा करें और लिंक बनाएँ')}</button>
         </> : <>
-          {paired && <strong>{tr('Phones paired', 'फ़ोन जुड़े हैं')}</strong>}
+          {paired && <div className="pair-presence">{reading?.phones.lead === 'online' && reading.phones.follower === 'online'
+            ? tr('Both phones connected', 'दोनों फ़ोन जुड़े हैं') : tr('Waiting for phone updates', 'फ़ोन से माप की प्रतीक्षा')}</div>}
           {gpsError && <p role="alert">{gpsError === 'denied'
             ? tr('Allow location in Chrome site settings, then retry.', 'Chrome में स्थान की अनुमति देकर फिर प्रयास करें।')
             : tr('Enable precise location and check GPS reception.', 'सटीक स्थान चालू करें और GPS जाँचें।')}</p>}
@@ -221,15 +224,15 @@ function GpsPhone({ language }: { language: Language }) {
             }}>{copied ? tr('Copied', 'कॉपी हुआ') : tr('Copy invite', 'लिंक कॉपी करें')}</button>
           </>}
           <GpsRoad data={reading} language={language} />
-          <div className="speeds">{(['lead', 'follower'] as const).map(role => <div key={role}>
+          <div role={event ? 'alert' : 'status'} className={'drive-status ' + (event?.kind ?? '')}>{event
+            ? event.kind === 'stop' ? tr('Possible stop ahead', 'आगे गाड़ी रुकने का संकेत') : tr('Leader slowing quickly', 'आगे की गति तेज़ी से घटी')
+            : status}</div>
+          <div className="speeds">{(['lead', 'follower'] as const).map(role => <div key={role} data-car={role}>
             {role === 'lead' ? tr('Leader', 'आगे') : tr('Chaser', 'पीछे')}
             <strong>{gpsSpeed(reading, role)} <small>km/h</small></strong>
             <span>{reading?.accuracy?.[role] == null ? tr('Waiting for GPS', 'GPS की प्रतीक्षा') : 'GPS ±' + Math.ceil(reading.accuracy[role]) + ' m'}</span>
           </div>)}</div>
-          <div role="status" className={'drive-status ' + (event?.kind ?? '')}>{event
-            ? event.kind === 'stop' ? tr('Possible stop ahead', 'आगे गाड़ी रुकने का संकेत') : tr('Lead slowing quickly', 'आगे की गति तेज़ी से घटी')
-            : status}</div>
-          {following && <button onClick={signals.testSignals}>{tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें')}</button>}
+          {following && <button onClick={signals.testSignals}>{signals.canVibrate ? tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें') : tr('Test sound · vibration unavailable', 'ध्वनि जाँचें · कंपन उपलब्ध नहीं')}</button>}
           <button onClick={() => { setGpsError(''); setReading(undefined); setRetry(value => value + 1) }}>
             {tr('Retry GPS', 'GPS फिर जाँचें')}
           </button>

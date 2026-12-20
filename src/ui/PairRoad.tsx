@@ -31,6 +31,7 @@ export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
     state.vehicles = [leader, chaser]
     state.zones = []
     const positions = new Map<string, number>()
+    let renderedGap: number | null = null
     let last = performance.now()
     let frame = 0
     function draw(now: number) {
@@ -47,19 +48,25 @@ export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
       const motion = live ? gpsMotion(gps) : pairMotion(elapsedMs === null ? null : elapsedMs + extra)
       const gap = 'displayGap' in motion ? motion.displayGap : motion.gap
       const moving = !('animate' in motion) || motion.animate
-      if (active && moving && !reduced.matches) {
-        travelled.current += (motion.follower ?? 0) * Math.min(100, now - last) / 1000
+      const dt = Math.min(100, Math.max(0, now - last))
+      const animate = active && moving && !reduced.matches
+      if (!live || !animate || gap === null || renderedGap === null) renderedGap = gap
+      else renderedGap += (gap - renderedGap) * (1 - Math.exp(-dt / 240))
+      if (animate) {
+        travelled.current += (motion.follower ?? 0) * dt / 1000
       }
       last = now
       chaser.speedKmh = Math.round((motion.follower ?? 0) * 3.6)
       leader.speedKmh = Math.round((motion.lead ?? 0) * 3.6)
       positions.set(chaser.id, travelled.current)
       // Until both fixes arrive, use a stationary role diagram with an unknown gap.
-      positions.set(leader.id, travelled.current + (gap ?? 80))
+      positions.set(leader.id, travelled.current + (renderedGap ?? 80))
       context.setTransform(scale, 0, 0, scale, 0, 0)
       if (width && height) drawDriverView(context, width, height, {
         state, alerts: [], selected: chaser.id, visibility: 180, viewRange: 210, tilt: 10,
         paired: true, chase: false, layout: { up: 1, down: 1 },
+        pairWarning: live ? gps?.event?.kind : elapsedMs === null ? undefined : 'stop',
+        motionTime: animate ? now : undefined,
         gpsLabels: live ? {
           [leader.id]: gpsSpeed(gps, 'lead'),
           [chaser.id]: gpsSpeed(gps, 'follower'),
