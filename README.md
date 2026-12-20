@@ -3,6 +3,10 @@
 **A highway warning prototype for fog, sudden stops and road impacts**
 Winter Hacks · WeMakeDevs × AWS
 
+**[Launch the guided demo](https://abhishek221601-spec.github.io/SURAKACCHA/?live&host)** · **[Open the highway simulator](https://abhishek221601-spec.github.io/SURAKACCHA/)**
+
+Select **Start simulation** and **Play demo**. The public GitHub Pages version runs in one browser tab. It requires no installation or account. For two phones or the private-course GPS pilot, use the server setup below.
+
 Imagine a car stopping in fog beyond the next visible stretch of road. What could the vehicle behind learn from the phone in that car? SURAKACCHA lets two equipped vehicles share motion updates through an internet-connected server. The following phone can show a possible stop ahead, sound a warning and vibrate on supported devices.
 
 **Try the 20-second simulation first.** It runs on one computer without AWS, GPS or a moving vehicle. The GPS pilot is for a permitted private course with passenger observers. The prototype cannot control a vehicle, identify an unequipped car or guarantee a warning.
@@ -19,6 +23,8 @@ Imagine a car stopping in fog beyond the next visible stretch of road. What coul
 | Possible pothole or rough road | A phone can flag a jolt for review. Participants confirm while parked. The host groups nearby reports and prepares an inspection request. | Five distinct invitations and browser IDs within 200 m and five minutes produce a draft. A jolt does not prove a pothole or crash. No email is sent. |
 
 ## Quick start
+
+For local development or phone pairing, follow the steps below. To reproduce the static site, run `npm run build:pages` after installing dependencies. Publish the contents of `.amplify/pages` to the root of the separate `gh-pages` branch. Changes on `main` require a new Pages build and publish.
 
 Install Git and Node.js 22.12 or later. Run these commands from a terminal.
 
