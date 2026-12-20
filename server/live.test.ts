@@ -98,3 +98,21 @@ it('rejects reused invites, unknown keys, expired sessions and sync after ending
   await live(rooms, { ...lead, action: 'end' }, now)
   expect((await live(rooms, rear, now)).status).toBe(403)
 })
+
+it.each(['lead', 'follower'])('only the host can replace an offline %s without extending the session', async seat => {
+  const rooms = memoryRooms()
+  const call = async (body: object, time = 1000) => live(rooms, body, time)
+  const { id, key, leadInvite, invite } = (await call({ action: 'host' })).data as Record<string, string>
+  const join = { action: 'join', id, seat, key: seat === 'lead' ? leadInvite : invite }
+  const phone = (await call(join)).data as { key: string }
+  const sync = { action: 'sync', id, key: phone.key }
+  const replace = { action: 'reinvite', id, key, seat }
+  await call(sync)
+  expect((await call(replace)).status).toBe(403)
+  expect((await call({ ...replace, key: phone.key }, 8000)).status).toBe(403)
+  const next = (await call(replace, 8000)).data as { invite: string }
+  expect((await call(sync, 8001)).status).toBe(403)
+  expect((await call(join, 8001)).status).toBe(403)
+  expect((await call({ ...join, key: next.invite }, 8002)).status).toBe(200)
+  expect((await call({ action: 'observe', id, key }, 9000)).data).toMatchObject({ remainingMs: 892000 })
+})

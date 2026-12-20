@@ -125,10 +125,11 @@ function presence(room: Room, now: number) {
 
 function snapshot(room: Room, now: number) {
   const phones = presence(room, now)
+  const remainingMs = room.expires - now
   const joined = !!room.keys.follower && !room.keys.leadInvite
   if (room.demo) {
     return {
-      phones, joined, now, demo: true, accuracy: {}, estimated: {}, aligned: true, synchronized: true,
+      remainingMs, phones, joined, now, demo: true, accuracy: {}, estimated: {}, aligned: true, synchronized: true,
       ...pairMotion(room.stoppedAt === undefined ? null : now - room.stoppedAt),
       event: room.stoppedAt === undefined ? undefined : { time: room.stoppedAt, kind: 'stop' },
     }
@@ -136,7 +137,7 @@ function snapshot(room: Room, now: number) {
   const a = recent(room.lead, now) ? room.lead : undefined
   const b = recent(room.follower, now) ? room.follower : undefined
   const speeds = {
-    lead: a?.speed ?? null, follower: b?.speed ?? null, joined, phones, now,
+    lead: a?.speed ?? null, follower: b?.speed ?? null, joined, phones, now, remainingMs,
     accuracy: { lead: a?.accuracy ?? null, follower: b?.accuracy ?? null },
     estimated: {
       lead: a && room.estimates?.lead?.speed,
@@ -195,6 +196,26 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
     if (host && action === 'observe') return { status: 200, data: {
       ...snapshot(room, now), impact: impactStatus(room.impact, now),
     } }
+    if (host && action === 'reinvite') {
+      const role = 'seat' in input && input.seat
+      if (role !== 'lead' && role !== 'follower') return fail
+      if (presence(room, now)[role] === 'online') return fail
+      const invite = randomUUID()
+      if (role === 'lead') {
+        room.keys.lead = randomUUID()
+        room.keys.leadInvite = invite
+        delete room.direction
+      } else {
+        delete room.keys.follower
+        room.keys.invite = invite
+      }
+      delete room[role]
+      delete room.seen?.[role]
+      delete room.estimates?.[role]
+      delete room.event
+      if (await rooms.put(room)) return { status: 200, data: { invite } }
+      continue
+    }
     if (action === 'impact' || action === 'demoImpact') {
       let result: Impact | string
       if (action === 'demoImpact') {
