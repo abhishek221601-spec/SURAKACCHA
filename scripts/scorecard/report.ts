@@ -77,7 +77,7 @@ export function renderMarkdown(report: Scorecard): string {
   ]
 
   return [
-    '# Rukaa Aage scorecard',
+    '# SURAKACCHA scorecard',
     '',
     `- Date (UTC): ${metadata.date}`,
     `- Random seed: ${metadata.seed}`,

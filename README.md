@@ -1,4 +1,4 @@
-# Rukaa Aage · Stopped Ahead
+# SURAKACCHA · Highway Simulator
 
 A simulated highway for Winter Hacks (WeMakeDevs × AWS).
 

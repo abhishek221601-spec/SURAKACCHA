@@ -85,7 +85,7 @@ function App() {
 
   return <div ref={root} className={expanded ? 'shell expanded' : 'shell'}>
     <header className="masthead">
-      <h1 className="brand"><span className="sign" aria-hidden="true"><span /></span> <span>Rukaa Aage</span></h1>
+      <h1 className="brand"><span className="sign" aria-hidden="true"><span /></span> <span>SURAKACCHA</span></h1>
       <span className="mode"><i /> {t('Simulation')}</span>
       <select className="language-select" aria-label={t('Language')} value={language}
         onChange={event => setLanguage(event.target.value === 'hi' ? 'hi' : 'en')}>

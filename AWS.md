@@ -1,4 +1,4 @@
-# Rukaa Aage on Amplify Gen 2
+# SURAKACCHA on Amplify Gen 2
 
 Run these commands from the project root. Use Node.js 22 LTS, an AWS account and region you intend to use, and a local AWS profile with the permissions described in the [Gen 2 IAM policy guide](https://docs.amplify.aws/react/reference/iam-policy/). Keep AWS credentials in your normal AWS profile or SSO setup.
 
