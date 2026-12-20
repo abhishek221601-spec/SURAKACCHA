@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+const randomUUID = () => globalThis.crypto.randomUUID()
 import { initialTraffic, parseTraffic, type Traffic } from '../src/pair/traffic'
 import { ALERT_RADIUS_M, pairMotion } from '../src/pair/types'
 import { IMPACT_WINDOW_MS, REQUIRED_DRIVERS } from '../src/pair/impact'
@@ -36,7 +36,7 @@ export function memoryRooms(): Rooms {
   const sweep = setInterval(() => {
     for (const [id, room] of rooms) if (room.expires <= Date.now()) rooms.delete(id)
   }, 10000)
-  sweep.unref()
+  sweep.unref?.()
   return {
     async get(id) { return structuredClone(rooms.get(id)) },
     async put(room) {

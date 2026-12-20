@@ -52,7 +52,8 @@ function App() {
   const [layout, setLayout] = useState<RoadLayout>(DEFAULT_LAYOUT)
   const [view, setView] = useState<ViewSettings>({ camera: 'driver', panel: 'Demo', viewRange: 550, tilt: 6 })
   const [returnFocus, setReturnFocus] = useState<ReturnFocus>(null)
-  const pair = new URLSearchParams(window.location.search).get('pair')
+  const pages = import.meta.env.MODE === 'pages'
+  const pair = pages ? null : new URLSearchParams(window.location.search).get('pair')
   const telemetry = new URLSearchParams(window.location.search).has('telemetry')
   const live = new URLSearchParams(window.location.search).has('live')
   const t = useMemo(() => translate(language), [language])
@@ -93,10 +94,13 @@ function App() {
     <header className="masthead">
       <h1 className="brand"><span className="sign" aria-hidden="true"><span /></span> <span>SURAKACCHA</span></h1>
       <span className="mode"><i /> {live ? (language === 'hi' ? 'वाहन लिंक' : 'Vehicle link') : t(telemetry ? 'Speed study' : 'Simulation')}</span>
+      {pages ? <a className="pair-entry" href={live ? window.location.pathname : '?live&host'}>
+        {live ? t('Simulator') : language === 'hi' ? 'डेमो' : 'Guided demo'}
+      </a> : <>
       {!live && <a className="pair-entry" href="?live">{language === 'hi' ? 'लाइव ड्राइव' : 'Live drive'}</a>}
       <a className="pair-entry" href={pair === null && !telemetry && !live ? '?pair' : window.location.pathname}>
         {t(pair === null && !telemetry && !live ? 'Pair devices' : 'Simulator')}
-      </a>
+      </a></>}
       <select className="language-select" aria-label={t('Language')} value={language}
         onChange={event => setLanguage(event.target.value === 'hi' ? 'hi' : 'en')}>
         <option lang="en" value="en">English</option><option lang="hi" value="hi">हिन्दी</option>

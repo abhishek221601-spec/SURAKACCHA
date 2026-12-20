@@ -37,6 +37,9 @@ export async function send<T>(body: object): Promise<T> {
 }
 
 export default function LiveDrive({ language }: { language: Language }) {
+  if (import.meta.env.MODE === 'pages') {
+    return <Station language={language} host send={sendLocal} standalone />
+  }
   const params = new URLSearchParams(location.search)
   if (params.has('impact')) {
     const [id, key] = location.hash.slice(1).split('.')
@@ -48,6 +51,11 @@ export default function LiveDrive({ language }: { language: Language }) {
     return <Station language={language} host={params.has('host')} send={send} />
   }
   return <GpsPhone language={language} />
+}
+
+async function sendLocal<T>(body: object): Promise<T> {
+  const { simulate } = await import('./browserDemo')
+  return simulate<T>(body)
 }
 
 function GpsPhone({ language }: { language: Language }) {

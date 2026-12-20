@@ -28,7 +28,7 @@ export function GpsRoad({ data, language }: { data?: Reading; language: Language
   </div>
 }
 
-export function Station({ language, host, send }: { language: Language; host: boolean; send: typeof request }) {
+export function Station({ language, host, send, standalone = false }: { language: Language; host: boolean; send: typeof request; standalone?: boolean }) {
   const tr = (en: string, hi: string) => language === 'hi' ? hi : en
   const [token] = useState(() => location.hash.slice(1))
   const seat = new URLSearchParams(location.search).get('seat') === 'lead' ? 'lead' : 'follower'
@@ -156,10 +156,10 @@ export function Station({ language, host, send }: { language: Language; host: bo
       <div><h2>{host ? demo ? tr('Sudden stop demo', 'अचानक रुकने का सिमुलेशन') : tr('Live GPS', 'लाइव GPS') : names[seat]}</h2>
         {access && <p>{demo ? tr('Simulated traffic · GPS off', 'सिमुलेशन · GPS बंद') : tr('Private course · estimated GPS distance', 'निजी क्षेत्र · अनुमानित GPS दूरी')}</p>}
       </div>
-      {host && access && <button className="focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}>{focus ? tr('Show pairing', 'लिंक दिखाएँ') : tr('Focus view', 'बड़ा दृश्य')}</button>}
+      {host && access && <button className="focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}>{focus ? tr('Show controls', 'नियंत्रण दिखाएँ') : tr('Focus view', 'बड़ा दृश्य')}</button>}
       {host && access && <button disabled={busy} onClick={() => void control('end')}>{tr('End session', 'सत्र समाप्त करें')}</button>}
     </header>}
-    {access && host && <div className="session-strip">
+    {access && host && !standalone && <div className="session-strip">
       <span><i data-ok={!!data && !problem} />{data && !problem ? tr('Server online', 'सर्वर जुड़ा है') : tr('Connecting…', 'जुड़ रहे हैं…')}</span>
       <span>{tr('Round trip', 'सर्वर समय')} <b>{data && latency != null ? latency + ' ms' : '—'}</b></span>
       <span>{tr('Phones', 'फ़ोन')} <b>{data ? online : '—'} / 2</b></span>
@@ -218,15 +218,15 @@ export function Station({ language, host, send }: { language: Language; host: bo
         {host ? <>
           <div className="eyebrow">{tr('Computer dashboard', 'कंप्यूटर डैशबोर्ड')}</div>
           <h2>{tr('See the stop ahead.', 'आगे रुकने का संकेत देखें।')}</h2>
-          <p>{tr('Stop the Leader and watch the Chaser react. Pair two phones to experience the warning.', 'आगे की गाड़ी रोकें और पीछे की गाड़ी की प्रतिक्रिया देखें। चेतावनी के लिए दो फ़ोन जोड़ें।')}</p>
+          <p>{standalone ? tr('Choose Start simulation, then Play demo to see the stop warning and road-impact report. Everything runs in this tab.', 'सिमुलेशन शुरू करें और डेमो चलाएँ। सभी वाहन इसी टैब में चलते हैं।') : tr('Stop the Leader and watch the Chaser react. Pair two phones to experience the warning.', 'आगे की गाड़ी रोकें और पीछे की गाड़ी की प्रतिक्रिया देखें। चेतावनी के लिए दो फ़ोन जोड़ें।')}</p>
           <button className="launch-demo" disabled={busy} onClick={() => void connect(true)}>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" fill="currentColor"/></svg>
             <div>{tr('Start simulation', 'सिमुलेशन शुरू करें')}<small>{tr('Try it now · No phones required', 'फ़ोन के बिना आज़माएँ')}</small></div>
           </button>
-          <button className="launch-gps" disabled={busy} onClick={() => void connect(false)}>
+          {standalone ? <a href={location.pathname}>{tr('Explore the highway simulator', 'हाईवे सिमुलेटर खोलें')}</a> : <button className="launch-gps" disabled={busy} onClick={() => void connect(false)}>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>
             <div>{tr('Connect phone GPS', 'फ़ोन GPS जोड़ें')}<small>{tr('Two phones · Private course only', 'दो फ़ोन · केवल निजी क्षेत्र')}</small></div>
-          </button>
+          </button>}
         </> : <>
           <p>{tr('Parked demo · Follow the computer simulation. GPS stays off.', 'खड़ी गाड़ी का डेमो · कंप्यूटर सिमुलेशन देखें। GPS बंद रहेगा।')}</p>
           <button className="primary" disabled={busy || !token} onClick={() => void connect(true)}>{tr('Join simulation', 'सिमुलेशन से जुड़ें')}</button>
@@ -240,12 +240,12 @@ export function Station({ language, host, send }: { language: Language; host: bo
             <div className="pair-gap">{data?.gap == null ? '—' : Math.round(frame?.gap ?? data.gap)} m</div>
           </div> : <GpsRoad data={data} language={language} />}
           {roles.map(role => {
-            const status = data?.phones[role]
+            const status = standalone ? undefined : data?.phones[role]
             const invite = role === 'lead' ? access.leadInvite : access.invite
             const url = location.origin + location.pathname + '?live&seat=' + role + (demo ? '&demo' : '') + '#' + access.id + '.' + invite
             return <section key={role} className="panel station-card" data-car={role}>
               <h3>{names[role]}</h3>
-              <span className={status}>{status ? labels[status] : '…'}</span>
+              {!standalone && <span className={status}>{status ? labels[status] : '…'}</span>}
               {(demo || status === 'online') && <strong className="station-speed">{frame ? Math.round(frame[role] * 3.6) : gpsSpeed(data, role)} <small>km/h</small></strong>}
               {host && !focus && status === 'offline' && <button disabled={busy} onClick={() => void replacePhone(role)}>{tr('Replace offline phone', 'ऑफ़लाइन फ़ोन बदलें')}</button>}
               {host && !focus && status === 'waiting' && invite && <>

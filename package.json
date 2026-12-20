@@ -7,6 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "build:pages": "vite build --mode pages --base /SURAKACCHA/ --outDir .amplify/pages",
     "build:live": "esbuild server/liveLambda.ts --bundle --platform=node --target=node22 --outfile=.amplify/live/index.js",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && npm run build:pair",
