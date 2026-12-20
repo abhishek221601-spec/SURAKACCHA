@@ -1,0 +1,40 @@
+# Live drive on a controlled course
+
+Use two consenting participants and passenger observers. Set both Android phones to automatic time, allow precise location in Chrome and keep the pages visible. A mounted phone can lose GPS, internet or browser updates. Drivers should ignore this experimental display and follow the course operator's instructions.
+
+1. While parked, open the HTTPS site with `?live` on the lead phone. Tap **Share GPS & create invite**. Send the one-use invitation privately.
+2. Open that invitation on the following phone and tap **Join, share GPS & enable alerts**. Use **Test sound & vibration** while parked. A refresh loses the in-memory key. Create a fresh session to reconnect.
+3. Both passengers can see two ground speeds and estimated straight-line separation. A dash indicates missing measurements. The following phone can sound and vibrate for a detected rapid slowdown or possible stop. Use simulated tests for abrupt stops. Avoid staging emergency maneuvers.
+4. Once parked, tap **End session**. If offline, the server expires access after the 15-minute session lifetime. A new pair needs a new link.
+
+## Measurement limits
+
+Each phone sends its latest position, horizontal accuracy, heading, speed and fix time approximately once a second. The server returns derived measurements. It checks a maximum fix age of 3.5 seconds, inter-phone skew up to 1.5 seconds and horizontal accuracy estimates up to 20 m per phone. Missing speeds stay unknown. Even valid samples can produce a large distance error when moving. [W3C Geolocation](https://www.w3.org/TR/geolocation/)
+
+The pilot flags a drop of at least 2 m/s at 1.5 m/s² or more over 0.4–3 seconds. A subsequent speed of 1 m/s or less can mark a possible stop. The follower needs a speed of at least 2 m/s and a heading toward the lead. Both headings must be within about 20 degrees of the bearing, using the lead's last moving direction at a stop. Alerts require separation above the combined accuracy estimates and within 150 m. These illustrative filters allow a 100 m example. No exact warning distance or delivery time is guaranteed. Parallel roads, curves, missing headings, stale speed and GPS jumps can cause false or missed events. A GPS speed change cannot establish brake use or lane identity. [NHTSA driver assistance](https://www.nhtsa.gov/vehicle-safety/driver-assistance-technologies)
+
+## Backend
+
+- `src/ui/LiveDrive.tsx` manages the invitation, permission, GPS, network and follower feedback. `src/ui/live.css` styles the phone dashboard.
+- `server/live.ts` validates samples and calculates the combined view. `server/live.test.ts` covers synthetic paired sessions and alert suppression.
+- `server/liveLambda.ts` runs the same handler with conditional DynamoDB writes. `infra/live.yaml` defines the HTTP API, Lambda, IAM permissions and DynamoDB table.
+- `npm test` exercises the logic. `npm run build` followed by `npm start` serves the web app and in-memory backend on port 5175. Use [HTTPS hosting](PAIR_DEMO.md#use-separate-internet-connections) for phones.
+
+The temporary server keeps the latest fixes in memory. AWS stores the latest session state including coordinates and access keys in DynamoDB. Ending a connected session clears the fixes. Abandoned records become inaccessible at expiry and DynamoDB TTL deletion may take days. Keep access to the table restricted. [DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html)
+
+## Optional AWS pilot
+
+AWS requests, storage and build artifacts can cost money. This is a small private pilot with a public session creation route, one-use invites and per-role random keys. Production needs authenticated enrollment, abuse controls, retention review, measured network performance and independent vehicle-safety validation.
+
+From the repository root, sign in and check the selected account. Set the origin to the exact HTTPS frontend origin without a trailing slash. The deployment creates a Lambda execution role and uses an S3 deployment bucket. [AWS CLI sign-in](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sign-in.html) · [SAM deploy](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-deploy.html)
+
+```powershell
+aws login --profile surakaccha-test --region ap-south-1
+aws sts get-caller-identity --profile surakaccha-test --region ap-south-1
+npm run build:live
+sam validate --lint --template-file infra/live.yaml --region ap-south-1
+$webOrigin = Read-Host 'HTTPS frontend origin'
+sam deploy --template-file infra/live.yaml --stack-name surakaccha-live --region ap-south-1 --profile surakaccha-test --resolve-s3 --capabilities CAPABILITY_IAM --parameter-overrides "WebOrigin=$webOrigin"
+```
+
+Find **LiveUrl** in CloudFormation stack outputs. Set `VITE_LIVE_URL` to that full URL in the frontend build environment, rebuild and serve the site. Without that setting the browser uses the same host's Node backend. A changed tunnel origin requires updating WebOrigin. After testing, delete the dedicated stack and review any remaining SAM deployment artifacts in S3.

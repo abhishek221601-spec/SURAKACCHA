@@ -7,6 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "build:live": "esbuild server/liveLambda.ts --bundle --platform=node --target=node22 --outfile=.amplify/live/index.js",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && npm run build:pair",
     "build:pair": "tsc -p tsconfig.server.json && esbuild server/start.ts --bundle --platform=node --format=esm --outfile=.amplify/pair-server.mjs",
@@ -16,6 +17,7 @@
     "scorecard": "esbuild scripts/scorecard.ts --bundle --platform=node --format=esm --outfile=.amplify/scorecard.mjs && node .amplify/scorecard.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
     "aws-amplify": "^6.22.3",
     "leaflet": "^1.9.4",
     "react": "^19.1.0",

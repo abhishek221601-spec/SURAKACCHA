@@ -1,0 +1,56 @@
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  WebOrigin:
+    Type: String
+    AllowedPattern: 'https://[A-Za-z0-9.-]+'
+Resources:
+  Sessions:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      TimeToLiveSpecification:
+        AttributeName: expires
+        Enabled: true
+  LiveApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref WebOrigin
+        AllowMethods: [POST]
+        AllowHeaders: [content-type]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 12
+        ThrottlingRateLimit: 6
+  LiveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../.amplify/live/
+      Handler: index.handler
+      Runtime: nodejs22.x
+      Timeout: 5
+      MemorySize: 256
+      Environment:
+        Variables:
+          LIVE_TABLE: !Ref Sessions
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt Sessions.Arn
+      Events:
+        Sync:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref LiveApi
+            Path: /api/live
+            Method: POST
+Outputs:
+  LiveUrl:
+    Value: !Sub 'https://${LiveApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/api/live'

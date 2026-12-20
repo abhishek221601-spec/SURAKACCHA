@@ -33,6 +33,10 @@ Optional cloud timing uses the deployed demo endpoint in `amplify_outputs.json`.
 
 ## Demo
 
+For two equipped cars on a private course, open **Live drive**. [Live session setup and AWS deployment](LIVE_DRIVE.md)
+
+The live Lambda uses `@aws-sdk/client-dynamodb` to read and conditionally update one temporary session per pair.
+
 For a controlled private course, see [the two-phone speed recording guide](LIVE_TELEMETRY.md). It covers post-run comparison and optional private AWS storage.
 
 For one simulated run shared across two phones, use **Pair devices** and follow [the two-phone demo guide](PAIR_DEMO.md). It covers a private Wi-Fi rehearsal and using separate internet connections.
