@@ -7,8 +7,9 @@ import './station.css'
 import { PairRoad } from './PairRoad'
 import { gpsSpeed } from './gpsRoad'
 import { ALERT_RADIUS_M } from '../pair/types'
+import { ImpactHost } from './Impact'
 
-type Access = { id: string; key: string; leadInvite?: string; invite?: string }
+type Access = { id: string; key: string; leadInvite?: string; invite?: string; witnesses?: string[] }
 const roles = ['lead', 'follower'] as const
 const feedback = { sound: true, vibration: true, voice: false }
 
@@ -182,6 +183,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
           </>}
           {feedbackOn && <button onClick={signals.testSignals}>{signals.canVibrate ? tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें') : tr('Test sound · vibration unavailable', 'ध्वनि जाँचें · कंपन उपलब्ध नहीं')}</button>}
         </footer>
+        {host && <ImpactHost access={access} language={language} send={send} demo={demo} report={data?.impact} />}
       </>}
   </main>
 }

@@ -6,9 +6,12 @@ import { Station, GpsRoad } from './Station'
 import { gpsSpeed } from './gpsRoad'
 import { ALERT_RADIUS_M } from '../pair/types'
 import './live.css'
+import { ImpactPhone } from './Impact'
+import type { ImpactStatus } from '../pair/impact'
 
 type Session = { id: string; key: string; invite?: string }
 export type Reading = {
+  impact?: ImpactStatus
   phones: Record<'lead' | 'follower', 'waiting' | 'online' | 'offline'>
   accuracy: Record<'lead' | 'follower', number | null>
   estimated: Partial<Record<'lead' | 'follower', number>>
@@ -31,6 +34,12 @@ export async function send<T>(body: object): Promise<T> {
 
 export default function LiveDrive({ language }: { language: Language }) {
   const params = new URLSearchParams(location.search)
+  if (params.has('impact')) {
+    const [id, key] = location.hash.slice(1).split('.')
+    return <main className="drive">{id && key
+      ? <ImpactPhone language={language} access={{ id, key }} send={send} />
+      : <p>Open a driver invitation from the computer dashboard.</p>}</main>
+  }
   if (params.has('host') || params.has('demo')) {
     return <Station language={language} host={params.has('host')} send={send} />
   }
@@ -237,6 +246,7 @@ function GpsPhone({ language }: { language: Language }) {
             {tr('Retry GPS', 'GPS फिर जाँचें')}
           </button>
           <button onClick={end}>{tr('End session', 'सत्र समाप्त करें')}</button>
+          {invitation && <ImpactPhone access={session} language={language} send={send} />}
         </>}
       {problem && <p role="alert">{problem === 'gps' ? tr('HTTPS and location access required', 'HTTPS और स्थान की अनुमति चाहिए')
         : problem === 'expired' ? tr('Request a new invite', 'नया लिंक लें') : tr('Connection lost · alerts unavailable', 'कनेक्शन टूटा · चेतावनी उपलब्ध नहीं')}</p>}

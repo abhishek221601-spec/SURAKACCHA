@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ALERT_RADIUS_M, pairMotion } from '../src/pair/types'
+import { IMPACT_WINDOW_MS, REQUIRED_DRIVERS } from '../src/pair/impact'
+import { confirmImpact, impactStatus, type Impact } from './impact'
 
 export type Fix = { lat: number; lon: number; speed: number | null; heading: number | null; accuracy: number; time: number }
 type Role = 'lead' | 'follower'
@@ -10,6 +12,8 @@ export type Room = {
   keys: { lead: string; invite?: string; follower?: string; host?: string; leadInvite?: string }
   seen?: Partial<Record<Role, number>>
   demo?: boolean
+  witnesses?: string[]
+  impact?: Impact
   stoppedAt?: number
   lead?: Fix
   follower?: Fix
@@ -155,7 +159,7 @@ function snapshot(room: Room, now: number) {
 export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
   const fail = { status: 403, data: { error: 'Session unavailable' } }
   if (!input || typeof input !== 'object') return fail
-  const { action, id, key, fix } = input as Record<string, unknown>
+  const { action, id, key, fix, device, detected } = input as Record<string, unknown>
   if (action === 'create' || action === 'host') {
     const room: Room = { id: randomUUID(), keys: { lead: randomUUID(), invite: randomUUID() },
       expires: now + 15 * 60000, version: 0 }
@@ -163,9 +167,11 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
       room.keys.host = randomUUID()
       room.keys.leadInvite = randomUUID()
       room.demo = 'demo' in input && input.demo === true
+      if (!room.demo) room.witnesses = Array.from({ length: REQUIRED_DRIVERS - 2 }, () => randomUUID())
     }
     if (await rooms.put(room)) return { status: 201, data: {
       id: room.id, key: room.keys.host ?? room.keys.lead, invite: room.keys.invite, leadInvite: room.keys.leadInvite,
+      witnesses: room.witnesses,
     } }
     return { status: 503, data: {} }
   }
@@ -186,9 +192,33 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
       continue
     }
     const host = key === room.keys.host
-    if (host && action === 'observe') return { status: 200, data: snapshot(room, now) }
+    if (host && action === 'observe') return { status: 200, data: {
+      ...snapshot(room, now), impact: impactStatus(room.impact, now),
+    } }
+    if (action === 'impact' || action === 'demoImpact') {
+      let result: Impact | string
+      if (action === 'demoImpact') {
+        if (!host || !room.demo) return fail
+        const slot = impactStatus(room.impact, now).count
+        result = confirmImpact(room.impact, { lat: 0, lon: 0, time: now }, slot, String(slot), now, true)
+      } else {
+        if (!room.witnesses || room.demo || typeof device !== 'string' || !/^[a-f0-9-]{36}$/.test(device)) return fail
+        const slot = [room.keys.lead, room.keys.follower, ...room.witnesses].indexOf(key)
+        if (slot < 0) return fail
+        const point = parseFix(fix, typeof detected === 'number' ? detected : now)
+        if (typeof detected !== 'number' || !Number.isSafeInteger(detected) || detected > now + 500 ||
+          now - detected > IMPACT_WINDOW_MS || !measured(point) || point.speed < 2 ||
+          Math.abs(point.time - detected) > 3500) return { status: 400, data: { error: 'invalid' } }
+        result = confirmImpact(room.impact, point, slot, device, now, false)
+      }
+      if (typeof result === 'string') return { status: 200, data: { error: result, count: impactStatus(room.impact, now).count } }
+      room.impact = result
+      if (await rooms.put(room)) return { status: 200, data: { count: result.voters.length } }
+      continue
+    }
     if (host && room.demo && (action === 'stop' || action === 'reset')) {
       room.stoppedAt = action === 'stop' ? now : undefined
+      if (action === 'reset') delete room.impact
       if (await rooms.put(room)) return { status: 200, data: snapshot(room, now) }
       continue
     }
@@ -199,6 +229,8 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
       delete room.lead
       delete room.follower
       delete room.estimates
+      delete room.impact
+      delete room.witnesses
       delete room.event
     } else if (role && action === 'sync') {
       room.seen ??= {}

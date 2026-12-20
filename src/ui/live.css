@@ -20,3 +20,10 @@
 .speeds span { font-size: .8rem; color: var(--muted); }
 .drive .speeds small { color: var(--muted); }
 .drive svg { justify-self: center; max-width: 100%; height: auto; border-radius: 12px; }
+.impact { display: grid; padding: 18px; gap: 12px; min-width: 0; }
+.impact h3 { margin: 0; }
+.impact progress { width: 100%; accent-color: var(--green); height: 10px; }
+.impact summary { cursor: pointer; color: var(--accent); }
+.impact pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-inset); padding: 14px; border-radius: 10px; font: inherit; }
+.witnesses { display: grid; grid-template-columns: repeat(auto-fit,minmax(185px,1fr)); gap: 12px; padding-top: 14px; }
+.witnesses > div { display: grid; justify-items: center; gap: 8px; }

@@ -1,5 +1,17 @@
 # Live drive on a controlled course
 
+## Road impacts and camera views
+
+Choose **Road**, **Wide** or **Overhead** under the paired highway. Each screen can choose independently.
+
+In **Start simulation**, the computer operator can press **Simulate one driver confirmation** five times. The fifth simulated vote creates a clearly labelled email preview. **Reset traffic** starts the demonstration over.
+
+In **Connect phone GPS**, expand **Invite three more drivers** on the computer. Give one additional link to each of three participants. The Leader and Chaser already have the reporting option. All five phones must join the same computer session. Enable the motion sensor while parked. The app looks for two acceleration samples of at least 12 m/s² separated by 10–250 ms, with a recent GPS fix, reported accuracy of 20 m or better and speed of at least 2 m/s. These are experimental filters. Handling a phone can also trigger detection.
+
+Confirm a detected jolt only after parking, or have a passenger check it. Each confirmation shares the detected fix, time and a random browser ID. Five distinct invitation slots and browser IDs within 200 m of the first report and five minutes are required. Browser IDs can be reset and cannot establish human identity. The computer gets a preview with approximate coordinates, time and count. External mail is disabled. The preview stays with the temporary session. [Device motion acceleration](https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent/acceleration)
+
+`src/pair/impact.ts` defines the sensor filter. `src/ui/Impact.tsx` handles phone consent, confirmations, invites and the preview. `server/impact.ts` checks the reporting window and builds the draft. `server/impact.test.ts` exercises the filter and confirmation rules.
+
 ## Computer and two phones
 
 Open `?live&host` on the computer through the public HTTPS site so the QR codes point to the internet address. Keep the computer awake with the Node server and HTTPS tunnel running. Choose **Start simulation** for a parked demo or **Connect phone GPS** for the controlled course. Each phone scans its own code or opens its own private link. Refreshing a screen loses its session key. Start a fresh session if needed.
