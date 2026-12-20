@@ -119,6 +119,7 @@ export function drawDriverView(
     viewRange: number; tilt: number;
     chase: boolean; layout: RoadLayout; paint: Partial<Record<string, CarColor>>; t: Translate;
     paired?: boolean
+    gpsLabels?: Record<string, string>
   },
   positions: ReadonlyMap<string, number>,
 ): CarHit[] {
@@ -227,6 +228,7 @@ export function drawDriverView(
   const carSize = Math.min(1.35, Math.max(.7, width / 650))
 
   for (const { car, distance } of visible) {
+    const gpsLabel = options.gpsLabels?.[car.id]
     const isEgo = car.id === ego.id
     const x = xAt(lanePosition(car, layout) * heading * laneUnit, distance)
     const y = yAt(distance)
@@ -238,7 +240,7 @@ export function drawDriverView(
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(size, size)
-    body(ctx, color, isEgo, car.direction !== ego.direction, car.speedKmh === 0)
+    body(ctx, color, isEgo, car.direction !== ego.direction, gpsLabel === undefined ? car.speedKmh === 0 : gpsLabel === '0')
     if (signal) {
       ctx.strokeStyle = signal
       ctx.lineWidth = 2
@@ -250,7 +252,7 @@ export function drawDriverView(
     hits.push({ id: car.id, x, y: y - size * 21, radiusX: Math.max(12, size * 23), radiusY: Math.max(12, size * 24) })
 
     if (isEgo || hazard || (distance >= 0 && distance < viewRange * .64)) {
-      const label = options.paired ? `${t(car.id)}  ·  ${car.speedKmh} km/h`
+      const label = options.paired ? `${t(car.id)}  ·  ${gpsLabel ?? car.speedKmh} km/h`
         : isEgo ? `${car.id}  ·  ${car.speedKmh} km/h`
         : hazard ? `${t('Stopped')} · ${Math.abs(Math.round(distance))} m`
         : `${car.id}  ·  ${Math.round(distance)} m`

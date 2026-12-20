@@ -3,16 +3,21 @@ import { PAIR_FOLLOWER, PAIR_LEAD, pairMotion } from '../pair/types'
 import { createSimulation, makeVehicle } from '../sim/simulator'
 import { drawDriverView } from './driverView'
 import { translate, type Language } from './language'
+import type { Reading } from './LiveDrive'
+import { gpsMotion, gpsSpeed } from './gpsRoad'
 
-type Props = { language: Language; elapsedMs: number | null; active?: boolean }
+type Props = { language: Language; active?: boolean } & (
+  | { elapsedMs: number | null; gps?: never }
+  | { gps: Reading | undefined; elapsedMs?: never }
+)
 
-export function PairRoad({ language, elapsedMs, active = true }: Props) {
+export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const clock = useRef({ elapsedMs, received: performance.now() })
+  const clock = useRef({ elapsedMs, gps, received: performance.now() })
   const travelled = useRef(0)
   useEffect(() => {
-    clock.current = { elapsedMs, received: performance.now() }
-  }, [elapsedMs])
+    clock.current = { elapsedMs, gps, received: performance.now() }
+  }, [elapsedMs, gps])
 
   useEffect(() => {
     const element = canvas.current
@@ -20,8 +25,8 @@ export function PairRoad({ language, elapsedMs, active = true }: Props) {
     if (!element || !context) return
     const t = translate(language)
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-    const leader = makeVehicle(PAIR_LEAD, 100, 72)
-    const chaser = makeVehicle(PAIR_FOLLOWER, 0, 72)
+    const leader = makeVehicle(PAIR_LEAD, 0, 0)
+    const chaser = makeVehicle(PAIR_FOLLOWER, 0, 0)
     const state = createSimulation([])
     state.vehicles = [leader, chaser]
     state.zones = []
@@ -36,19 +41,29 @@ export function PairRoad({ language, elapsedMs, active = true }: Props) {
         element.width = Math.round(width * scale)
         element.height = Math.round(height * scale)
       }
-      const { elapsedMs, received } = clock.current
+      const { elapsedMs, received, gps } = clock.current
       const extra = active && !reduced.matches ? Math.max(0, now - received) : 0
-      const motion = pairMotion(elapsedMs === null ? null : elapsedMs + extra)
-      if (active && !reduced.matches) travelled.current += motion.follower * Math.min(100, now - last) / 1000
+      const live = elapsedMs === undefined
+      const motion = live ? gpsMotion(gps) : pairMotion(elapsedMs === null ? null : elapsedMs + extra)
+      const gap = 'displayGap' in motion ? motion.displayGap : motion.gap
+      const moving = !('animate' in motion) || motion.animate
+      if (active && moving && !reduced.matches) {
+        travelled.current += (motion.follower ?? 0) * Math.min(100, now - last) / 1000
+      }
       last = now
-      chaser.speedKmh = Math.round(motion.follower * 3.6)
-      leader.speedKmh = motion.lead * 3.6
+      chaser.speedKmh = Math.round((motion.follower ?? 0) * 3.6)
+      leader.speedKmh = Math.round((motion.lead ?? 0) * 3.6)
       positions.set(chaser.id, travelled.current)
-      positions.set(leader.id, travelled.current + motion.gap)
+      // Until both fixes arrive, use a stationary role diagram with an unknown gap.
+      positions.set(leader.id, travelled.current + (gap ?? 80))
       context.setTransform(scale, 0, 0, scale, 0, 0)
       if (width && height) drawDriverView(context, width, height, {
         state, alerts: [], selected: chaser.id, visibility: 180, viewRange: 210, tilt: 10,
         paired: true, chase: false, layout: { up: 1, down: 1 },
+        gpsLabels: live ? {
+          [leader.id]: gpsSpeed(gps, 'lead'),
+          [chaser.id]: gpsSpeed(gps, 'follower'),
+        } : undefined,
         paint: { [leader.id]: '#9eeed0', [chaser.id]: '#c7a6ff' }, t,
       }, positions)
       frame = requestAnimationFrame(draw)
@@ -57,6 +72,8 @@ export function PairRoad({ language, elapsedMs, active = true }: Props) {
     return () => cancelAnimationFrame(frame)
   }, [language, active])
 
+  if (elapsedMs === undefined) return <canvas ref={canvas} className="road paired-perspective"
+    aria-label={language === 'hi' ? 'दोनों गाड़ियों का GPS दृश्य' : 'GPS view of Leader and Chaser'} />
   return <canvas ref={canvas} className="road paired-perspective" aria-label={language === 'hi'
     ? 'आगे और पीछे की दो गाड़ियों का सिमुलेशन' : 'Leader and Chaser on the simulated highway'} />
 }

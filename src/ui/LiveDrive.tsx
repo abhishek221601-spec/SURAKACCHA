@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Language } from './language'
 import { useWarningSignals } from './useWarningSignals'
 import { QRCodeSVG } from 'qrcode.react'
-import { Station, RoadStrip } from './Station'
+import { Station, GpsRoad } from './Station'
+import { gpsSpeed } from './gpsRoad'
 import './live.css'
 
 type Session = { id: string; key: string; invite?: string }
@@ -168,7 +169,6 @@ function GpsPhone({ language }: { language: Language }) {
     setEnded(true)
   }
 
-  const speed = (value?: number | null) => value == null ? '—' : Math.round(value * 3.6)
   const status = !paired ? tr('Waiting for second phone', 'दूसरे फ़ोन की प्रतीक्षा है')
     : !reading ? tr('Updating readings…', 'माप अपडेट हो रहे हैं…')
     : reading.gap == null ? tr('Waiting for fresh readings from both phones', 'दोनों फ़ोन के नए माप की प्रतीक्षा है')
@@ -194,7 +194,7 @@ function GpsPhone({ language }: { language: Language }) {
   return <main className="drive">
     <section className="panel">
       <small>{tr('PRIVATE COURSE  /  PASSENGER DISPLAY', 'नियंत्रित परीक्षण क्षेत्र  /  यात्री स्क्रीन')}</small>
-      <h2>{following ? tr('Following vehicle', 'पीछे की गाड़ी') : tr('Lead vehicle', 'आगे की गाड़ी')}</h2>
+      <h2>{following ? tr('Chaser', 'पीछे की गाड़ी') : tr('Leader', 'आगे की गाड़ी')}</h2>
       {!session && !invitation && <a href="?live&host">{tr('Open computer dashboard', 'कंप्यूटर डैशबोर्ड खोलें')}</a>}
       {ended ? <a href="?live">{tr('Session ended · Start again', 'सत्र समाप्त · फिर से शुरू करें')}</a> :
         !session ? <>
@@ -205,7 +205,6 @@ function GpsPhone({ language }: { language: Language }) {
             : invitation ? tr('Join & share GPS', 'जुड़ें और GPS साझा करें') : tr('Share GPS & create invite', 'GPS साझा करें और लिंक बनाएँ')}</button>
         </> : <>
           {paired && <strong>{tr('Phones paired', 'फ़ोन जुड़े हैं')}</strong>}
-          {paired && <RoadStrip data={reading} language={language} />}
           {gpsError && <p role="alert">{gpsError === 'denied'
             ? tr('Allow location in Chrome site settings, then retry.', 'Chrome में स्थान की अनुमति देकर फिर प्रयास करें।')
             : tr('Enable precise location and check GPS reception.', 'सटीक स्थान चालू करें और GPS जाँचें।')}</p>}
@@ -221,12 +220,10 @@ function GpsPhone({ language }: { language: Language }) {
               try { await navigator.clipboard.writeText(invite); setCopied(true) } catch { link.current?.select() }
             }}>{copied ? tr('Copied', 'कॉपी हुआ') : tr('Copy invite', 'लिंक कॉपी करें')}</button>
           </>}
-          <div className="gap"><span>{tr('Estimated direct distance', 'अनुमानित सीधी दूरी')}</span>
-            {!!reading?.age && <p>{reading.age} s {tr('old', 'पुराना')}</p>}
-            <strong>{reading?.gap == null ? '—' : Math.round(reading.gap)} <small>m</small></strong></div>
+          <GpsRoad data={reading} language={language} />
           <div className="speeds">{(['lead', 'follower'] as const).map(role => <div key={role}>
-            {role === 'lead' ? tr('Lead', 'आगे') : tr('Following', 'पीछे')}
-            <strong>{reading?.estimated?.[role] != null ? '≈ ' + speed(reading.estimated[role]) : speed(reading?.[role])} <small>km/h</small></strong>
+            {role === 'lead' ? tr('Leader', 'आगे') : tr('Chaser', 'पीछे')}
+            <strong>{gpsSpeed(reading, role)} <small>km/h</small></strong>
             <span>{reading?.accuracy?.[role] == null ? tr('Waiting for GPS', 'GPS की प्रतीक्षा') : 'GPS ±' + Math.ceil(reading.accuracy[role]) + ' m'}</span>
           </div>)}</div>
           <div role="status" className={'drive-status ' + (event?.kind ?? '')}>{event

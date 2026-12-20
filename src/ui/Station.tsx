@@ -5,31 +5,20 @@ import type { Language } from './language'
 import { useWarningSignals } from './useWarningSignals'
 import './station.css'
 import { PairRoad } from './PairRoad'
+import { gpsSpeed } from './gpsRoad'
 
 type Access = { id: string; key: string; leadInvite?: string; invite?: string }
 const roles = ['lead', 'follower'] as const
 const feedback = { sound: true, vibration: true, voice: false }
 
-export function RoadStrip({ data, language }: { data?: Reading; language: Language }) {
+export function GpsRoad({ data, language }: { data?: Reading; language: Language }) {
   const hi = language === 'hi'
-  const gap = data?.gap
-  const speed = data?.age ? 0 : data?.follower ?? data?.estimated.follower ?? 0
-  return <div className="road-strip">
-    <div className="road-asphalt">
-      <div className="road-motion" style={{ animationDuration: 10 / Math.max(1, speed) + 's', animationPlayState: speed ? 'running' : 'paused' }} />
-      {roles.map(role => {
-        const front = role === 'lead'
-        const value = data?.[role] ?? data?.estimated[role]
-        const height = front ? 65 + Math.min(24, (gap ?? 0) * .16) : 12
-        return <div className={'road-unit ' + role} key={role} style={{ bottom: height + '%' }}>
-          <div className={'road-car' + (front && data?.event ? ' braking' : '')} />
-          <div className="road-tag">
-            {front ? hi ? 'आगे' : 'Lead' : hi ? 'पीछे' : 'Following'}
-            <b>{value == null ? '—' : (data?.[role] == null ? '≈ ' : '') + Math.round(value * 3.6)} km/h</b>
-          </div>
-        </div>
-      })}
-      <div className="road-distance">{gap == null ? '—' : Math.round(gap)} m</div>
+  return <div className="road-strip pair-preview">
+    <PairRoad gps={data} language={language} />
+    <div className="pair-gap gps-gap">
+      <span>{data?.gap == null ? (hi ? 'GPS की प्रतीक्षा' : 'Awaiting GPS') : (hi ? 'सीधी दूरी' : 'GPS gap')}</span>
+      <b>{data?.gap == null ? '—' : Math.round(data.gap)} m</b>
+      {!!data?.age && <span>{data.age} s {hi ? 'पुराना' : 'old'}</span>}
     </div>
   </div>
 }
@@ -80,14 +69,14 @@ export function Station({ language, host, send }: { language: Language; host: bo
         if (!active) return
         if (version === revision.current) {
           const age = state.now - (state.oldest ?? state.now) + performance.now() - sent
-          if (age > 3500) {
+          if (age >= 3500) {
             state.event = undefined
             state.age = Math.ceil(age / 1000)
           }
           setData(state)
           setProblem('')
           window.clearTimeout(expiry)
-          expiry = window.setTimeout(() => setData(undefined), 3500)
+          expiry = window.setTimeout(() => setData(undefined), age >= 3500 ? 3500 : 3500 - age)
         }
       } catch (error) {
         if (!active) return
@@ -148,7 +137,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
           {demo ? <div className="road-strip pair-preview">
             <PairRoad language={language} active={!!data} elapsedMs={data?.event ? data.now - data.event.time : null} />
             <div className="pair-gap">{data?.gap == null ? '—' : Math.round(data.gap)} m</div>
-          </div> : <RoadStrip data={data} language={language} />}
+          </div> : <GpsRoad data={data} language={language} />}
           {roles.map(role => {
             const status = data?.phones[role]
             const invite = role === 'lead' ? access.leadInvite : access.invite
@@ -156,6 +145,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
             return <section key={role} className="panel station-card">
               <h3>{names[role]}</h3>
               <span className={status}>{status ? labels[status] : '…'}</span>
+              {!demo && status === 'online' && <strong className="station-speed">{gpsSpeed(data, role)} km/h</strong>}
               {host && status === 'waiting' && invite && <>
                 <QRCodeSVG value={url} marginSize={4} size={218} />
                 <button onClick={async () => {
@@ -171,6 +161,8 @@ export function Station({ language, host, send }: { language: Language; host: bo
           {!data ? tr('Connecting…', 'जुड़ रहे हैं…') : data.event ? demo ? tr('Simulated stop ahead', 'आगे रुकने का सिमुलेशन') :
             data.event.kind === 'stop' ? tr('Possible stop ahead', 'आगे रुकने का संकेत') : tr('Lead slowing quickly', 'आगे गति तेज़ी से घटी')
             : data.age ? tr('Older GPS readings · alerts paused', 'पुराने GPS माप · चेतावनी रुकी है')
+            : !demo && data.gap == null ? tr('Waiting for GPS from both phones', 'दोनों फ़ोन के GPS की प्रतीक्षा')
+            : !demo && !data.synchronized ? tr('GPS times differ · motion paused', 'GPS समय अलग हैं · दृश्य रुका है')
             : !demo && !data.aligned ? tr('Waiting for aligned GPS readings', 'समान दिशा के GPS माप की प्रतीक्षा')
             : tr('Shared road view · illustrative spacing', 'साझा सड़क दृश्य · सांकेतिक दूरी')}
         </div>

@@ -6,7 +6,7 @@ Open `?live&host` on the computer through the public HTTPS site so the QR codes 
 
 Both phone indicators change to **Connected** when the server receives their updates. In simulation, choose **Simulate sudden stop** on the computer to trigger the follower warning, then **Reset traffic** to replay. The road is schematic. In GPS mode the computer sees the estimated distance, speeds and fix quality. The server receives coordinates from both phones. The animated cars represent assigned roles and do not establish actual lane or order.
 
-`src/ui/Station.tsx` provides the computer controls, shared road and simulated phone screens. `src/ui/station.css` handles road animation and responsive layout.
+`src/ui/Station.tsx` provides the computer controls and GPS display. `src/ui/station.css` handles the responsive layout. Both phones and the computer use `src/ui/PairRoad.tsx` for the same perspective view. `src/ui/gpsRoad.ts` formats GPS speeds and fits the cars into the drawing. Read the GPS gap for straight-line distance. The display keeps both cars visible even at very small or large separations. While awaiting GPS, the cars stay still and unavailable values appear as dashes.
 
 Use two consenting participants and passenger observers. Set both Android phones to automatic time, allow precise location in Chrome and keep the pages visible. A mounted phone can lose GPS, internet or browser updates. Drivers should ignore this experimental display and follow the course operator's instructions.
 
