@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-export type Fix = { lat: number; lon: number; speed: number; heading: number | null; accuracy: number; time: number }
+export type Fix = { lat: number; lon: number; speed: number | null; heading: number | null; accuracy: number; time: number }
 type Role = 'lead' | 'follower'
 export type Room = {
   id: string
@@ -9,6 +9,7 @@ export type Room = {
   keys: { lead: string; invite?: string; follower?: string }
   lead?: Fix
   follower?: Fix
+  estimates?: Partial<Record<Role, { anchor: Fix; speed?: number }>>
   direction?: number
   event?: { time: number; kind: 'stop' | 'slow' }
 }
@@ -34,32 +35,67 @@ export function memoryRooms(): Rooms {
   }
 }
 
-function fresh(fix: Fix | undefined, now: number): fix is Fix {
-  return !!fix && now - fix.time <= 3500 && fix.time <= now + 500
+function recent(fix: Fix | undefined, now: number): fix is Fix {
+  return !!fix && now - fix.time <= 15000 && fix.time <= now + 500
+}
+
+function measured(fix: Fix | undefined): fix is Fix & { speed: number } {
+  return !!fix && fix.speed !== null && fix.accuracy <= 20
 }
 
 function parseFix(value: unknown, now: number): Fix | undefined {
   if (!value || typeof value !== 'object') return
   const { lat, lon, speed, heading, accuracy, time } = value as Fix
-  if (![lat, lon, speed, accuracy, time].every(Number.isFinite) || Math.abs(lat) > 90 ||
-      Math.abs(lon) > 180 || speed < 0 || speed > 80 || accuracy < 0 || accuracy > 20 ||
+  if (![lat, lon, accuracy, time].every(Number.isFinite) || Math.abs(lat) > 90 ||
+      Math.abs(lon) > 180 || accuracy < 0 || accuracy > 100 ||
+      (speed !== null && (!Number.isFinite(speed) || speed < 0 || speed > 80)) ||
       (heading !== null && (!Number.isFinite(heading) || heading < 0 || heading >= 360))) return
   const fix = { lat, lon, speed, heading, accuracy, time }
-  if (fresh(fix, now)) return fix
+  if (recent(fix, now)) return fix
+}
+
+const rad = Math.PI / 180
+function displacement(a: Fix, b: Fix) {
+  const north = (a.lat - b.lat) * rad * 6371000
+  const east = ((a.lon - b.lon + 540) % 360 - 180) * rad * 6371000 * Math.cos((a.lat + b.lat) * rad / 2)
+  return { north, east, gap: Math.hypot(north, east) }
+}
+
+// Display-only fallback. Never feed position-derived speeds into the alert detector.
+function estimate(room: Room, role: Role, fix: Fix | undefined) {
+  room.estimates ??= {}
+  if (!fix || fix.speed !== null || fix.accuracy > 20) {
+    delete room.estimates[role]
+    return
+  }
+  const sample = room.estimates[role]
+  if (!sample || fix.time - sample.anchor.time > 10000) {
+    room.estimates[role] = { anchor: fix }
+    return
+  }
+  const seconds = (fix.time - sample.anchor.time) / 1000
+  if (seconds < 2) return
+  const { gap } = displacement(fix, sample.anchor)
+  sample.speed = undefined
+  if (gap > fix.accuracy + sample.anchor.accuracy && gap / seconds <= 80) {
+    sample.speed = gap / seconds
+    sample.anchor = fix
+  }
 }
 
 function update(room: Room, role: Role, fix: Fix | undefined) {
   const previous = room[role]
   if (fix && previous && fix.time <= previous.time) return
   room[role] = fix
+  estimate(room, role, fix)
   if (role !== 'lead') return
-  if (!fix || !previous || fix.time - previous.time > 3000) {
+  if (!measured(fix) || !measured(previous) || fix.time - previous.time > 3000) {
     room.direction = undefined
     room.event = undefined
   }
-  if (!fix) return
+  if (!measured(fix)) return
   if (fix.speed >= 2) room.direction = fix.heading ?? undefined
-  if (!previous) return
+  if (!measured(previous)) return
   const seconds = (fix.time - previous.time) / 1000
   const drop = previous.speed - fix.speed
   // Pilot heuristics only. GPS gives ground speed, not brake state.
@@ -70,21 +106,28 @@ function update(room: Room, role: Role, fix: Fix | undefined) {
   } else if (drop < -1) room.event = undefined
 }
 
-const rad = Math.PI / 180
 function snapshot(room: Room, now: number) {
-  const a = fresh(room.lead, now) ? room.lead : undefined
-  const b = fresh(room.follower, now) ? room.follower : undefined
-  const speeds = { lead: a?.speed ?? null, follower: b?.speed ?? null, joined: !!room.keys.follower, now }
-  if (!a || !b || Math.abs(a.time - b.time) > 1500) return { ...speeds, gap: null }
-  const north = (a.lat - b.lat) * rad * 6371000
-  const east = ((a.lon - b.lon + 540) % 360 - 180) * rad * 6371000 * Math.cos((a.lat + b.lat) * rad / 2)
-  const gap = Math.hypot(north, east)
+  const a = recent(room.lead, now) ? room.lead : undefined
+  const b = recent(room.follower, now) ? room.follower : undefined
+  const speeds = {
+    lead: a?.speed ?? null, follower: b?.speed ?? null, joined: !!room.keys.follower, now,
+    accuracy: { lead: a?.accuracy ?? null, follower: b?.accuracy ?? null },
+    estimated: {
+      lead: a && room.estimates?.lead?.speed,
+      follower: b && room.estimates?.follower?.speed,
+    },
+    oldest: Math.min(a?.time ?? now, b?.time ?? now),
+  }
+  if (!a || !b) return { ...speeds, gap: null }
+  const { north, east, gap } = displacement(a, b)
   const bearing = Math.atan2(east, north)
-  const aligned = b.heading !== null && room.direction !== undefined && b.speed >= 2 &&
+  const synchronized = Math.abs(a.time - b.time) <= 1500
+  const aligned = synchronized && now - speeds.oldest <= 3500 && measured(a) && measured(b) &&
+    b.heading !== null && room.direction !== undefined && b.speed >= 2 &&
     Math.cos(b.heading * rad - bearing) > .94 && Math.cos(room.direction * rad - bearing) > .94 &&
     gap > a.accuracy + b.accuracy
   const event = aligned && gap <= 150 && room.event && now - room.event.time <= 4500 ? room.event : undefined
-  return { ...speeds, gap, aligned, event, oldest: Math.min(a.time, b.time) }
+  return { ...speeds, gap, aligned, event, synchronized }
 }
 
 export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
@@ -114,6 +157,7 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
       room.expires = now
       delete room.lead
       delete room.follower
+      delete room.estimates
       delete room.event
     } else {
       update(room, role, parseFix(fix, now))

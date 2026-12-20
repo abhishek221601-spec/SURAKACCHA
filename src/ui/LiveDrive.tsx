@@ -6,6 +6,10 @@ import './live.css'
 
 type Session = { id: string; key: string; invite?: string }
 type Reading = {
+  accuracy: Record<'lead' | 'follower', number | null>
+  estimated: Partial<Record<'lead' | 'follower', number>>
+  synchronized?: boolean
+  age: number
   now: number; oldest?: number; joined: boolean; lead: number | null; follower: number | null
   gap: number | null; aligned?: boolean; event?: { time: number; kind: 'slow' | 'stop' }
 }
@@ -30,10 +34,12 @@ export default function LiveDrive({ language }: { language: Language }) {
   const [reading, setReading] = useState<Reading>()
   const [problem, setProblem] = useState('')
   const [copied, setCopied] = useState(false)
-  const [gps, setGps] = useState(false)
+  const [paired, setPaired] = useState(false)
+  const [gpsError, setGpsError] = useState('')
+  const [retry, setRetry] = useState(0)
   const [ended, setEnded] = useState(false)
   const link = useRef<HTMLInputElement>(null)
-  const event = following && gps ? reading?.event : undefined
+  const event = following && !gpsError ? reading?.event : undefined
   const alerts = event ? [{
     vehicleId: 'paired', distanceM: reading?.gap ?? 0, timeToHazardS: 0,
     level: event.kind === 'stop' ? 'red' as const : 'amber' as const,
@@ -64,30 +70,58 @@ export default function LiveDrive({ language }: { language: Language }) {
     let position: GeolocationPosition | undefined
     let timer = 0
     let stale = 0
-    const watch = navigator.geolocation.watchPosition(value => {
+    let offset: number | undefined
+    let pending = false
+    let denied = false
+    function success(value: GeolocationPosition) {
+      if (!active || document.hidden) return
       position = value
-    }, () => { position = undefined }, { enableHighAccuracy: true, maximumAge: 0, timeout: 6000 })
+      setGpsError(value.coords.accuracy > 100 ? 'coarse' : '')
+    }
+    function failure(error: GeolocationPositionError) {
+      if (!active) return
+      denied = error.code === 1
+      if (denied || !position || Date.now() - position.timestamp > 3500) {
+        position = undefined
+        setGpsError(denied ? 'denied' : 'waiting')
+      }
+    }
+    const options = { enableHighAccuracy: true, maximumAge: 0, timeout: 6000 }
+    const watch = navigator.geolocation.watchPosition(success, failure, options)
 
     async function sync() {
       const coords = position?.coords
-      const valid = coords && coords.speed !== null && coords.accuracy <= 20 && position &&
-        Date.now() - position.timestamp <= 3500 && !document.hidden
-      setGps(!!valid)
+      const age = position ? Date.now() - position.timestamp : Infinity
+      if (age > 2500 && !pending && !denied && !document.hidden) {
+        pending = true
+        navigator.geolocation.getCurrentPosition(value => {
+          pending = false
+          success(value)
+        }, error => {
+          pending = false
+          failure(error)
+        }, options)
+      }
+      const valid = coords && coords.accuracy <= 100 && age <= 15000 && !document.hidden
       const fix = valid && coords ? {
-        lat: coords.latitude, lon: coords.longitude, speed: coords.speed,
-        heading: coords.heading, accuracy: coords.accuracy, time: position?.timestamp,
+        lat: coords.latitude, lon: coords.longitude, speed: coords.speed ?? null,
+        heading: coords.heading ?? null, accuracy: coords.accuracy, time: position!.timestamp + (offset ?? 0),
       } : null
       const sent = performance.now()
       try {
         const data = await send<Reading>({ action: 'sync', id, key, fix })
         if (!active) return
         const elapsed = performance.now() - sent
-        const remaining = 3500 - elapsed - (data.now - (data.oldest ?? data.now))
+        if (offset === undefined && elapsed < 1500) offset = Math.round(data.now + elapsed / 2 - Date.now())
+        if (data.joined) setPaired(true)
+        const ageMs = elapsed + data.now - (data.oldest ?? data.now)
+        const remaining = 3500 - ageMs
         window.clearTimeout(stale)
-        if (document.hidden || remaining <= 0) setReading(undefined)
+        if (document.hidden || ageMs > 15000) setReading(undefined)
         else {
-          setReading(data)
-          stale = window.setTimeout(() => setReading(undefined), remaining)
+          const delayed = { ...data, age: Math.ceil(ageMs / 1000), event: undefined, aligned: false }
+          setReading(remaining > 0 ? { ...data, age: 0 } : delayed)
+          stale = window.setTimeout(() => setReading(undefined), Math.min(4000, remaining > 0 ? remaining : 15000 - ageMs))
         }
         setProblem('')
       } catch (error) {
@@ -105,7 +139,6 @@ export default function LiveDrive({ language }: { language: Language }) {
     function hide() {
       setReading(undefined)
       position = undefined
-      setGps(false)
     }
     document.addEventListener('visibilitychange', hide)
     void sync()
@@ -116,7 +149,7 @@ export default function LiveDrive({ language }: { language: Language }) {
       window.clearTimeout(timer)
       window.clearTimeout(stale)
     }
-  }, [session])
+  }, [session, retry])
 
   function end() {
     if (session) void send({ action: 'end', id: session.id, key: session.key }).catch(() => {})
@@ -126,9 +159,13 @@ export default function LiveDrive({ language }: { language: Language }) {
   }
 
   const speed = (value?: number | null) => value == null ? '—' : Math.round(value * 3.6)
-  const status = !gps ? tr('Waiting for precise GPS and speed', 'सटीक GPS और गति की प्रतीक्षा है')
-    : !reading?.joined ? tr('Waiting for second phone', 'दूसरे फ़ोन की प्रतीक्षा है')
+  const status = !paired ? tr('Waiting for second phone', 'दूसरे फ़ोन की प्रतीक्षा है')
+    : !reading ? tr('Updating readings…', 'माप अपडेट हो रहे हैं…')
     : reading.gap == null ? tr('Waiting for fresh readings from both phones', 'दोनों फ़ोन के नए माप की प्रतीक्षा है')
+    : reading.age ? tr('Last readings · alerts paused', 'पिछला माप · चेतावनी रुकी है')
+    : !reading.synchronized ? tr('GPS times differ · alerts paused', 'GPS समय अलग हैं · चेतावनी रुकी है')
+    : reading.lead == null || reading.follower == null ? tr('GPS speed unavailable · alerts paused', 'GPS गति उपलब्ध नहीं · चेतावनी रुकी है')
+    : Math.max(reading.accuracy?.lead ?? 0, reading.accuracy?.follower ?? 0) > 20 ? tr('Low GPS accuracy · alerts paused', 'GPS सटीकता कम · चेतावनी रुकी है')
     : !reading.aligned ? tr('Direction uncertain · alerts paused', 'दिशा अनिश्चित · चेतावनी रुकी है')
     : tr('Both phones reporting', 'दोनों फ़ोन जुड़े हैं')
   if (new URLSearchParams(location.search).has('connect') && !following) {
@@ -156,7 +193,11 @@ export default function LiveDrive({ language }: { language: Language }) {
             ? tr('Join, share GPS & enable alerts', 'जुड़ें और GPS व चेतावनी चालू करें')
             : tr('Share GPS & create invite', 'GPS साझा करें और लिंक बनाएँ')}</button>
         </> : <>
-          {invite && !reading?.joined && <>
+          {paired && <strong>{tr('Phones paired', 'फ़ोन जुड़े हैं')}</strong>}
+          {gpsError && <p role="alert">{gpsError === 'denied'
+            ? tr('Allow location in Chrome site settings, then retry.', 'Chrome में स्थान की अनुमति देकर फिर प्रयास करें।')
+            : tr('Enable precise location and check GPS reception.', 'सटीक स्थान चालू करें और GPS जाँचें।')}</p>}
+          {invite && !paired && <>
             <p>{tr('Scan with the following phone or send the one-use link privately.', 'पीछे वाले फ़ोन से स्कैन करें या निजी लिंक भेजें।')}</p>
             <QRCodeSVG value={invite} size={224} marginSize={4} />
             {typeof navigator.share === 'function' && <button className="primary" onClick={async () => {
@@ -169,15 +210,20 @@ export default function LiveDrive({ language }: { language: Language }) {
             }}>{copied ? tr('Copied', 'कॉपी हुआ') : tr('Copy invite', 'लिंक कॉपी करें')}</button>
           </>}
           <div className="gap"><span>{tr('Estimated direct distance', 'अनुमानित सीधी दूरी')}</span>
+            {!!reading?.age && <p>{reading.age} s {tr('old', 'पुराना')}</p>}
             <strong>{reading?.gap == null ? '—' : Math.round(reading.gap)} <small>m</small></strong></div>
           <div className="speeds">{(['lead', 'follower'] as const).map(role => <div key={role}>
             {role === 'lead' ? tr('Lead', 'आगे') : tr('Following', 'पीछे')}
-            <strong>{speed(reading?.[role])} <small>km/h</small></strong>
+            <strong>{reading?.estimated?.[role] != null ? '≈ ' + speed(reading.estimated[role]) : speed(reading?.[role])} <small>km/h</small></strong>
+            <span>{reading?.accuracy?.[role] == null ? tr('Waiting for GPS', 'GPS की प्रतीक्षा') : 'GPS ±' + Math.ceil(reading.accuracy[role]) + ' m'}</span>
           </div>)}</div>
           <div role="status" className={'drive-status ' + (event?.kind ?? '')}>{event
             ? event.kind === 'stop' ? tr('Possible stop ahead', 'आगे गाड़ी रुकने का संकेत') : tr('Lead slowing quickly', 'आगे की गति तेज़ी से घटी')
             : status}</div>
           {following && <button onClick={signals.testSignals}>{tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें')}</button>}
+          <button onClick={() => { setGpsError(''); setReading(undefined); setRetry(value => value + 1) }}>
+            {tr('Retry GPS', 'GPS फिर जाँचें')}
+          </button>
           <button onClick={end}>{tr('End session', 'सत्र समाप्त करें')}</button>
         </>}
       {problem && <p role="alert">{problem === 'gps' ? tr('HTTPS and location access required', 'HTTPS और स्थान की अनुमति चाहिए')
