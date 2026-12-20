@@ -6,7 +6,10 @@ export type Room = {
   id: string
   expires: number
   version: number
-  keys: { lead: string; invite?: string; follower?: string }
+  keys: { lead: string; invite?: string; follower?: string; host?: string; leadInvite?: string }
+  seen?: Partial<Record<Role, number>>
+  demo?: boolean
+  stoppedAt?: number
   lead?: Fix
   follower?: Fix
   estimates?: Partial<Record<Role, { anchor: Fix; speed?: number }>>
@@ -106,11 +109,33 @@ function update(room: Room, role: Role, fix: Fix | undefined) {
   } else if (drop < -1) room.event = undefined
 }
 
+function presence(room: Room, now: number) {
+  const state = (role: Role) => {
+    if (role === 'lead' ? room.keys.leadInvite : !room.keys.follower) return 'waiting'
+    const seen = room.seen?.[role]
+    return seen !== undefined && now - seen < 5500 ? 'online' : 'offline'
+  }
+  return { lead: state('lead'), follower: state('follower') }
+}
+
 function snapshot(room: Room, now: number) {
+  const phones = presence(room, now)
+  const joined = !!room.keys.follower && !room.keys.leadInvite
+  if (room.demo) {
+    // Both cruise at 72 km/h. The follower reacts after 1 s and slows over 5 s.
+    const elapsed = room.stoppedAt === undefined ? 0 : Math.max(0, (now - room.stoppedAt) / 1000)
+    const braking = Math.min(5, Math.max(0, elapsed - 1))
+    const travelled = 20 * Math.min(elapsed, 1) + 20 * braking - 2 * braking ** 2
+    return {
+      phones, joined, now, demo: true, accuracy: {}, estimated: {}, aligned: true, synchronized: true,
+      lead: room.stoppedAt === undefined ? 20 : 0, follower: 20 - 4 * braking, gap: 100 - travelled,
+      event: room.stoppedAt === undefined ? undefined : { time: room.stoppedAt, kind: 'stop' },
+    }
+  }
   const a = recent(room.lead, now) ? room.lead : undefined
   const b = recent(room.follower, now) ? room.follower : undefined
   const speeds = {
-    lead: a?.speed ?? null, follower: b?.speed ?? null, joined: !!room.keys.follower, now,
+    lead: a?.speed ?? null, follower: b?.speed ?? null, joined, phones, now,
     accuracy: { lead: a?.accuracy ?? null, follower: b?.accuracy ?? null },
     estimated: {
       lead: a && room.estimates?.lead?.speed,
@@ -134,10 +159,17 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
   const fail = { status: 403, data: { error: 'Session unavailable' } }
   if (!input || typeof input !== 'object') return fail
   const { action, id, key, fix } = input as Record<string, unknown>
-  if (action === 'create') {
+  if (action === 'create' || action === 'host') {
     const room: Room = { id: randomUUID(), keys: { lead: randomUUID(), invite: randomUUID() },
       expires: now + 15 * 60000, version: 0 }
-    if (await rooms.put(room)) return { status: 201, data: { id: room.id, key: room.keys.lead, invite: room.keys.invite } }
+    if (action === 'host') {
+      room.keys.host = randomUUID()
+      room.keys.leadInvite = randomUUID()
+      room.demo = 'demo' in input && input.demo === true
+    }
+    if (await rooms.put(room)) return { status: 201, data: {
+      id: room.id, key: room.keys.host ?? room.keys.lead, invite: room.keys.invite, leadInvite: room.keys.leadInvite,
+    } }
     return { status: 503, data: {} }
   }
   if (typeof id !== 'string' || id.length !== 36 || typeof key !== 'string' || key.length !== 36) return fail
@@ -145,23 +177,37 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
     const room = await rooms.get(id)
     if (!room || room.expires <= now) return fail
     room.version++
-    if (action === 'join' && key === room.keys.invite) {
-      delete room.keys.invite
-      room.keys.follower = randomUUID()
-      if (await rooms.put(room)) return { status: 200, data: { id, key: room.keys.follower } }
+    if (action === 'join') {
+      const lead = 'seat' in input && input.seat === 'lead'
+      if (Boolean(room.demo) !== ('demo' in input && input.demo === true)) return fail
+      if (key !== (lead ? room.keys.leadInvite : room.keys.invite)) return fail
+      const role = lead ? 'lead' : 'follower'
+      if (lead) delete room.keys.leadInvite
+      else delete room.keys.invite
+      room.keys[role] = randomUUID()
+      if (await rooms.put(room)) return { status: 200, data: { id, key: room.keys[role] } }
+      continue
+    }
+    const host = key === room.keys.host
+    if (host && action === 'observe') return { status: 200, data: snapshot(room, now) }
+    if (host && room.demo && (action === 'stop' || action === 'reset')) {
+      room.stoppedAt = action === 'stop' ? now : undefined
+      if (await rooms.put(room)) return { status: 200, data: snapshot(room, now) }
       continue
     }
     const role = key === room.keys.lead ? 'lead' : key === room.keys.follower ? 'follower' : null
-    if (!role || (action !== 'sync' && action !== 'end')) return fail
+    if (!role && !host) return fail
     if (action === 'end') {
       room.expires = now
       delete room.lead
       delete room.follower
       delete room.estimates
       delete room.event
-    } else {
-      update(room, role, parseFix(fix, now))
-    }
+    } else if (role && action === 'sync') {
+      room.seen ??= {}
+      room.seen[role] = now
+      if (!room.demo) update(room, role, parseFix(fix, now))
+    } else return fail
     if (await rooms.put(room)) return { status: 200, data: snapshot(room, now) }
   }
   return { status: 503, data: {} }

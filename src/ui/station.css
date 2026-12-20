@@ -1,0 +1,52 @@
+.station { max-width: 1040px; margin: 2vh auto; display: grid; gap: 16px; }
+.station header, .station footer { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.station h2 { font-size: 1.55rem; }
+.station h3 { margin: 0; }
+.station button { min-height: 44px; }
+.station p { color: var(--muted); }
+.station a { color: var(--accent); }
+.station-choice, .station-card { display: grid; justify-items: center; align-content: center; gap: 16px; padding: 20px; text-align: center; }
+.station-choice { min-height: 300px; }
+.station-choice button { width: min(100%, 340px); }
+.station-layout { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 14px; }
+.station-card { min-width: 0; }
+.station-card svg { max-width: 100%; height: auto; border-radius: 12px; }
+.station-card .online { color: var(--green); }
+.station-card .offline, .station p[role=alert] { color: var(--red); }
+.station-card .waiting { color: var(--amber); }
+.road-strip {
+  position: relative; grid-column: 2; grid-row: 1; min-height: 420px; overflow: hidden;
+  border-radius: 18px; background: linear-gradient(90deg,#183d39,#27594c 50%,#183d39);
+}
+.drive .road-strip { grid-column: auto; grid-row: auto; min-height: 260px; }
+.road-asphalt {
+  position: absolute; inset: 0 16%; background: #303441;
+  border-inline: 3px solid #d6dce1; box-shadow: 0 0 0 7px #252833;
+}
+.road-motion {
+  position: absolute; inset: 0 10%;
+  background: repeating-linear-gradient(#ccd2db 0 20px, transparent 20px 50px) left top / 3px 50px repeat-y,
+    repeating-linear-gradient(#ccd2db 0 20px, transparent 20px 50px) right top / 3px 50px repeat-y;
+  animation: lane-travel 1s linear infinite;
+}
+@keyframes lane-travel { to { background-position: left 0 top 50px, right 0 top 50px; } }
+.road-unit { position: absolute; left: 50%; transform: translate(-50%,50%); transition: bottom .9s linear; }
+.road-car {
+  width: 34px; height: 62px; background: linear-gradient(90deg,#0004,transparent 25% 75%,#0004),#67dfbd;
+  border-radius: 12px 12px 8px 8px; box-shadow: 0 6px 10px #0007, inset 0 2px 2px #fff8;
+}
+.follower .road-car { background-color: #bc9aff; }
+.road-car::before { content:''; position:absolute; inset: 13px 4px 9px; border-radius: 6px; background: linear-gradient(#172637 30%,#ffffff40 31% 70%,#172637 71%); }
+.road-car::after { content:''; position:absolute; bottom: 2px; left: 3px; width: 8px; height: 4px; border-radius: 2px; background: #ff525c; box-shadow: 20px 0 #ff525c; }
+.road-car.braking::after { box-shadow: 20px 0 red, 20px 3px 14px 6px red, 0 3px 14px 6px red; }
+.road-tag, .road-distance { position:absolute; background:#10121eee; border-radius: 9px; padding: 6px 9px; white-space: nowrap; font-size: .82rem; }
+.road-tag { left: 42px; top: 5px; }
+.road-tag b { display:block; }
+.road-distance { left: 50%; top: 50%; transform: translate(-50%,-50%); font-size: 1.15rem; font-weight: 700; }
+@media(max-width:780px) {
+  .station-layout { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .station-layout .road-strip { grid-column: 1/-1; min-height: 320px; }
+  .station-card { padding: 10px; gap: 8px; }
+  .station-card:has(svg) { grid-column: 1/-1; }
+}
+@media(prefers-reduced-motion:reduce) { .road-motion { animation: none; } }

@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { Language } from './language'
 import { useWarningSignals } from './useWarningSignals'
 import { QRCodeSVG } from 'qrcode.react'
+import { Station, RoadStrip } from './Station'
 import './live.css'
 
 type Session = { id: string; key: string; invite?: string }
-type Reading = {
+export type Reading = {
+  phones: Record<'lead' | 'follower', 'waiting' | 'online' | 'offline'>
   accuracy: Record<'lead' | 'follower', number | null>
   estimated: Partial<Record<'lead' | 'follower', number>>
   synchronized?: boolean
@@ -16,7 +18,7 @@ type Reading = {
 const endpoint = import.meta.env.VITE_LIVE_URL || '/api/live'
 const feedback = { sound: true, vibration: true, voice: false }
 
-async function send<T>(body: object): Promise<T> {
+export async function send<T>(body: object): Promise<T> {
   const response = await fetch(endpoint, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(4000), cache: 'no-store', keepalive: true,
@@ -26,9 +28,17 @@ async function send<T>(body: object): Promise<T> {
 }
 
 export default function LiveDrive({ language }: { language: Language }) {
+  const params = new URLSearchParams(location.search)
+  if (params.has('host') || params.has('demo')) {
+    return <Station language={language} host={params.has('host')} send={send} />
+  }
+  return <GpsPhone language={language} />
+}
+
+function GpsPhone({ language }: { language: Language }) {
   const tr = (en: string, hi: string) => language === 'hi' ? hi : en
   const [invitation] = useState(() => location.hash.slice(1))
-  const following = !!invitation
+  const following = !!invitation && new URLSearchParams(location.search).get('seat') !== 'lead'
   const [session, setSession] = useState<Session>()
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState<Reading>()
@@ -55,8 +65,8 @@ export default function LiveDrive({ language }: { language: Language }) {
     setProblem('')
     const [id, key] = invitation.split('.')
     try {
-      const result = await send<Session>(following ? { action: 'join', id, key } : { action: 'create' })
-      if (following) history.replaceState(null, '', location.pathname + '?live')
+      const result = await send<Session>(invitation ? { action: 'join', id, key, seat: following ? 'follower' : 'lead' } : { action: 'create' })
+      if (invitation) history.replaceState(null, '', location.pathname + '?live')
       setSession(result)
     } catch (error) {
       setProblem(error instanceof Error && error.message === '403' ? 'expired' : 'network')
@@ -185,15 +195,17 @@ export default function LiveDrive({ language }: { language: Language }) {
     <section className="panel">
       <small>{tr('PRIVATE COURSE  /  PASSENGER DISPLAY', 'नियंत्रित परीक्षण क्षेत्र  /  यात्री स्क्रीन')}</small>
       <h2>{following ? tr('Following vehicle', 'पीछे की गाड़ी') : tr('Lead vehicle', 'आगे की गाड़ी')}</h2>
+      {!session && !invitation && <a href="?live&host">{tr('Open computer dashboard', 'कंप्यूटर डैशबोर्ड खोलें')}</a>}
       {ended ? <a href="?live">{tr('Session ended · Start again', 'सत्र समाप्त · फिर से शुरू करें')}</a> :
         !session ? <>
           <p>{tr('While parked, allow precise location. Both phones share GPS position, speed and heading with the server for up to 15 minutes. Keep both screens awake and this page visible.',
             'खड़ी गाड़ी में सटीक स्थान की अनुमति दें। दोनों फ़ोन 15 मिनट तक सर्वर के साथ स्थान, गति और दिशा साझा करेंगे। दोनों स्क्रीन खुली रखें।')}</p>
           <button className="primary" disabled={busy} onClick={start}>{following
             ? tr('Join, share GPS & enable alerts', 'जुड़ें और GPS व चेतावनी चालू करें')
-            : tr('Share GPS & create invite', 'GPS साझा करें और लिंक बनाएँ')}</button>
+            : invitation ? tr('Join & share GPS', 'जुड़ें और GPS साझा करें') : tr('Share GPS & create invite', 'GPS साझा करें और लिंक बनाएँ')}</button>
         </> : <>
           {paired && <strong>{tr('Phones paired', 'फ़ोन जुड़े हैं')}</strong>}
+          {paired && <RoadStrip data={reading} language={language} />}
           {gpsError && <p role="alert">{gpsError === 'denied'
             ? tr('Allow location in Chrome site settings, then retry.', 'Chrome में स्थान की अनुमति देकर फिर प्रयास करें।')
             : tr('Enable precise location and check GPS reception.', 'सटीक स्थान चालू करें और GPS जाँचें।')}</p>}

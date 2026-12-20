@@ -1,5 +1,13 @@
 # Live drive on a controlled course
 
+## Computer and two phones
+
+Open `?live&host` on the computer through the public HTTPS site so the QR codes point to the internet address. Keep the computer awake with the Node server and HTTPS tunnel running. Choose **Start simulation** for a parked demo or **Connect phone GPS** for the controlled course. Each phone scans its own code or opens its own private link. Refreshing a screen loses its session key. Start a fresh session if needed.
+
+Both phone indicators change to **Connected** when the server receives their updates. In simulation, choose **Simulate sudden stop** on the computer to trigger the follower warning, then **Reset traffic** to replay. The road is schematic. In GPS mode the computer sees the estimated distance, speeds and fix quality. The server receives coordinates from both phones. The animated cars represent assigned roles and do not establish actual lane or order.
+
+`src/ui/Station.tsx` provides the computer controls, shared road and simulated phone screens. `src/ui/station.css` handles road animation and responsive layout.
+
 Use two consenting participants and passenger observers. Set both Android phones to automatic time, allow precise location in Chrome and keep the pages visible. A mounted phone can lose GPS, internet or browser updates. Drivers should ignore this experimental display and follow the course operator's instructions.
 
 1. While parked, open the HTTPS site with `?live` on the lead phone. Tap **Share GPS & create invite**. Send the one-use invitation privately.

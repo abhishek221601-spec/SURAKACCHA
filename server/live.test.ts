@@ -1,6 +1,34 @@
 import { expect, it } from 'vitest'
 import { live, memoryRooms } from './live'
 
+it('pairs two distinct phones with one computer, tracks presence and synchronizes a simulated stop', async () => {
+  const rooms = memoryRooms()
+  const call = async (body: object, time = 1000) => live(rooms, body, time)
+  const created = await call({ action: 'host', demo: true })
+  const { id, key, leadInvite, invite } = created.data as Record<string, string>
+  const host = { id, key }
+  expect((await call({ ...host, action: 'observe' })).data).toMatchObject({ phones: { lead: 'waiting', follower: 'waiting' } })
+  const join = { action: 'join', id, demo: true }
+  expect((await call({ ...join, key: invite, seat: 'lead' })).status).toBe(403)
+  const lead = (await call({ ...join, key: leadInvite, seat: 'lead' })).data as { key: string }
+  const follower = (await call({ ...join, key: invite })).data as { key: string }
+  expect((await call({ ...join, key: invite })).status).toBe(403)
+  expect((await call({ ...lead, id, action: 'stop' })).status).toBe(403)
+  for (const phone of [lead, follower]) await call({ ...phone, id, action: 'sync' })
+  expect((await call({ ...host, action: 'stop' })).data).toMatchObject({ gap: 100, phones: { lead: 'online', follower: 'online' } })
+  for (const phone of [lead, follower]) {
+    expect((await call({ ...phone, id, action: 'sync' }, 7000)).data).toMatchObject({ gap: 30, lead: 0, follower: 0, event: { kind: 'stop' } })
+  }
+  expect((await call({ ...host, action: 'reset' }, 14000)).data).toMatchObject({ gap: 100, lead: 20, phones: { lead: 'offline' } })
+})
+
+it('keeps GPS sessions separate from simulation controls', async () => {
+  const rooms = memoryRooms()
+  const { id, key, leadInvite } = (await live(rooms, { action: 'host' })).data as Record<string, string>
+  expect((await live(rooms, { id, key, action: 'stop' })).status).toBe(403)
+  expect((await live(rooms, { id, key: leadInvite, action: 'join', seat: 'lead', demo: true })).status).toBe(403)
+})
+
 async function pair() {
   const rooms = memoryRooms()
   const now = 100000
