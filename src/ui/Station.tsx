@@ -6,7 +6,7 @@ import { useWarningSignals } from './useWarningSignals'
 import './station.css'
 import { PairRoad } from './PairRoad'
 import { gpsSpeed } from './gpsRoad'
-import { ALERT_RADIUS_M } from '../pair/types'
+import { ALERT_RADIUS_M, type pairMotion } from '../pair/types'
 import { ImpactHost } from './Impact'
 
 type Access = { id: string; key: string; leadInvite?: string; invite?: string; witnesses?: string[] }
@@ -37,6 +37,10 @@ export function Station({ language, host, send }: { language: Language; host: bo
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState('')
   const [ended, setEnded] = useState(false)
+  const [latency, setLatency] = useState<number>()
+  const [focus, setFocus] = useState(false)
+  const [motion, setMotion] = useState<ReturnType<typeof pairMotion>>()
+  const [replaceError, setReplaceError] = useState(false)
   const revision = useRef(0)
   const feedbackOn = !host && seat === 'follower'
   const signals = useWarningSignals(feedbackOn && data?.event ? [{
@@ -71,7 +75,9 @@ export function Station({ language, host, send }: { language: Language; host: bo
         const state = await send<Reading>({ action: host ? 'observe' : 'sync', id: access!.id, key: access!.key })
         if (!active) return
         if (version === revision.current) {
-          const age = state.now - (state.oldest ?? state.now) + performance.now() - sent
+          const trip = performance.now() - sent
+          setLatency(Math.round(trip))
+          const age = state.now - (state.oldest ?? state.now) + trip
           if (age >= 3500) {
             state.event = undefined
             state.age = Math.ceil(age / 1000)
@@ -101,6 +107,18 @@ export function Station({ language, host, send }: { language: Language; host: bo
     }
   }, [access, host, send])
 
+  async function replacePhone(role: typeof roles[number]) {
+    if (!access) return
+    setBusy(true)
+    setReplaceError(false)
+    try {
+      const result = await send<{ invite: string }>({ action: 'reinvite', id: access.id, key: access.key, seat: role })
+      setAccess({ ...access, [role === 'lead' ? 'leadInvite' : 'invite']: result.invite })
+      setCopied('')
+    } catch { setReplaceError(true) }
+    finally { setBusy(false) }
+  }
+
   async function control(action: 'reset' | 'stop' | 'end') {
     if (!access) return
     setBusy(true)
@@ -110,20 +128,31 @@ export function Station({ language, host, send }: { language: Language; host: bo
       if (action === 'end') {
         setAccess(undefined)
         setEnded(true)
-      } else setData(state)
+      } else setData({ ...state, impact: action === 'reset' ? undefined : data?.impact })
     } catch { setProblem('network') }
     finally { setBusy(false) }
   }
 
   const names = { lead: tr('Leader', 'आगे की गाड़ी'), follower: tr('Chaser', 'पीछे की गाड़ी') }
   const labels = { waiting: tr('Waiting to join', 'जुड़ने की प्रतीक्षा'), online: tr('Connected', 'जुड़ा है'), offline: tr('Offline', 'ऑफ़लाइन') }
-  return <main className="station">
-    <header>
-      <div><h2>{host ? tr('Computer dashboard', 'कंप्यूटर डैशबोर्ड') : names[seat]}</h2>
-        {access && <p>{demo ? tr('Simulation · synthetic readings', 'सिमुलेशन · काल्पनिक माप') : tr('Private course · estimated GPS distance', 'निजी क्षेत्र · अनुमानित GPS दूरी')}</p>}
+  const seconds = Math.ceil((data?.remainingMs ?? 0) / 1000)
+  const online = roles.filter(role => data?.phones[role] === 'online').length
+  const frame = demo && data?.event && motion?.lead === 0 ? motion : undefined
+  return <main className="station" data-focus={focus || undefined}>
+    {(access || ended || !host) && <header>
+      <div><h2>{host ? demo ? tr('Sudden stop demo', 'अचानक रुकने का सिमुलेशन') : tr('Live GPS', 'लाइव GPS') : names[seat]}</h2>
+        {access && <p>{demo ? tr('Simulated traffic · GPS off', 'सिमुलेशन · GPS बंद') : tr('Private course · estimated GPS distance', 'निजी क्षेत्र · अनुमानित GPS दूरी')}</p>}
       </div>
+      {host && access && <button className="focus-toggle" aria-pressed={focus} onClick={() => setFocus(!focus)}>{focus ? tr('Show pairing', 'लिंक दिखाएँ') : tr('Focus view', 'बड़ा दृश्य')}</button>}
       {host && access && <button disabled={busy} onClick={() => void control('end')}>{tr('End session', 'सत्र समाप्त करें')}</button>}
-    </header>
+    </header>}
+    {access && host && <div className="session-strip">
+      <span><i data-ok={!!data && !problem} />{data && !problem ? tr('Server online', 'सर्वर जुड़ा है') : tr('Connecting…', 'जुड़ रहे हैं…')}</span>
+      <span>{tr('Round trip', 'सर्वर समय')} <b>{data && latency != null ? latency + ' ms' : '—'}</b></span>
+      <span>{tr('Phones', 'फ़ोन')} <b>{data ? online : '—'} / 2</b></span>
+      <span>{tr('Time left', 'शेष समय')} <b>{data?.remainingMs == null ? '—' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')}</b></span>
+    </div>}
+    {replaceError && <p role="alert">{tr('Could not replace phone. Check whether it reconnected.', 'फ़ोन नहीं बदला। कनेक्शन जाँचें।')}</p>}
     {problem && <p role="alert">{problem === 'expired' ? tr('Invite expired or already used', 'लिंक समाप्त या इस्तेमाल हुआ') : tr('Server unavailable · retrying requires a connection', 'सर्वर उपलब्ध नहीं है')}</p>}
     {ended ? <p>{tr('Session ended', 'सत्र समाप्त हुआ')} {host && <a href="?live&host">{tr('Start again', 'फिर शुरू करें')}</a>}</p>
       : !access ? <div className="station-choice panel">
@@ -133,9 +162,17 @@ export function Station({ language, host, send }: { language: Language; host: bo
         </div>
         <div className="station-actions">
         {host ? <>
-          <p>{tr('Choose a session. Each phone gets its own QR code and private link.', 'सत्र चुनें। दोनों फ़ोन को अलग QR कोड और निजी लिंक मिलेंगे।')}</p>
-          <button className="primary" disabled={busy} onClick={() => void connect(true)}>{tr('Start simulation', 'सिमुलेशन शुरू करें')}</button>
-          <button disabled={busy} onClick={() => void connect(false)}>{tr('Connect phone GPS', 'फ़ोन GPS जोड़ें')}</button>
+          <div className="eyebrow">{tr('Computer dashboard', 'कंप्यूटर डैशबोर्ड')}</div>
+          <h2>{tr('See the stop ahead.', 'आगे रुकने का संकेत देखें।')}</h2>
+          <p>{tr('Stop the Leader and watch the Chaser react. Pair two phones to experience the warning.', 'आगे की गाड़ी रोकें और पीछे की गाड़ी की प्रतिक्रिया देखें। चेतावनी के लिए दो फ़ोन जोड़ें।')}</p>
+          <button className="launch-demo" disabled={busy} onClick={() => void connect(true)}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" fill="currentColor"/></svg>
+            <div>{tr('Start simulation', 'सिमुलेशन शुरू करें')}<small>{tr('Try it now · No phones required', 'फ़ोन के बिना आज़माएँ')}</small></div>
+          </button>
+          <button className="launch-gps" disabled={busy} onClick={() => void connect(false)}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>
+            <div>{tr('Connect phone GPS', 'फ़ोन GPS जोड़ें')}<small>{tr('Two phones · Private course only', 'दो फ़ोन · केवल निजी क्षेत्र')}</small></div>
+          </button>
         </> : <>
           <p>{tr('Parked demo · Follow the computer simulation. GPS stays off.', 'खड़ी गाड़ी का डेमो · कंप्यूटर सिमुलेशन देखें। GPS बंद रहेगा।')}</p>
           <button className="primary" disabled={busy || !token} onClick={() => void connect(true)}>{tr('Join simulation', 'सिमुलेशन से जुड़ें')}</button>
@@ -144,9 +181,9 @@ export function Station({ language, host, send }: { language: Language; host: bo
       </div> : <>
         <div className="station-layout">
           {demo ? <div className="road-strip pair-preview" data-warning={data?.event?.kind}>
-            <PairRoad language={language} active={!!data} elapsedMs={data?.event ? data.now - data.event.time : null} />
+            <PairRoad language={language} active={!!data} onMotion={setMotion} elapsedMs={data?.event ? data.now - data.event.time : null} />
             <div className="road-range">{tr('Alert range', 'चेतावनी')} · {ALERT_RADIUS_M} m</div>
-            <div className="pair-gap">{data?.gap == null ? '—' : Math.round(data.gap)} m</div>
+            <div className="pair-gap">{data?.gap == null ? '—' : Math.round(frame?.gap ?? data.gap)} m</div>
           </div> : <GpsRoad data={data} language={language} />}
           {roles.map(role => {
             const status = data?.phones[role]
@@ -155,9 +192,10 @@ export function Station({ language, host, send }: { language: Language; host: bo
             return <section key={role} className="panel station-card" data-car={role}>
               <h3>{names[role]}</h3>
               <span className={status}>{status ? labels[status] : '…'}</span>
-              {(demo || status === 'online') && <strong className="station-speed">{gpsSpeed(data, role)} <small>km/h</small></strong>}
-              {host && status === 'waiting' && invite && <>
-                <QRCodeSVG value={url} marginSize={4} size={218} />
+              {(demo || status === 'online') && <strong className="station-speed">{frame ? Math.round(frame[role] * 3.6) : gpsSpeed(data, role)} <small>km/h</small></strong>}
+              {host && !focus && status === 'offline' && <button disabled={busy} onClick={() => void replacePhone(role)}>{tr('Replace offline phone', 'ऑफ़लाइन फ़ोन बदलें')}</button>}
+              {host && !focus && status === 'waiting' && invite && <>
+                <QRCodeSVG value={url} title={names[role]} marginSize={4} size={194} />
                 <button onClick={async () => {
                   try { await navigator.clipboard.writeText(url); setCopied(role) }
                   catch { window.prompt(tr('Copy invitation', 'लिंक कॉपी करें'), url) }
@@ -183,7 +221,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
           </>}
           {feedbackOn && <button onClick={signals.testSignals}>{signals.canVibrate ? tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें') : tr('Test sound · vibration unavailable', 'ध्वनि जाँचें · कंपन उपलब्ध नहीं')}</button>}
         </footer>
-        {host && <ImpactHost access={access} language={language} send={send} demo={demo} report={data?.impact} />}
+        {host && !focus && <ImpactHost access={access} language={language} send={send} demo={demo} report={data?.impact} />}
       </>}
   </main>
 }

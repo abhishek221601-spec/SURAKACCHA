@@ -89,10 +89,10 @@ function App() {
     }
   }
 
-  return <div ref={root} className={expanded ? 'shell expanded' : 'shell'}>
+  return <div ref={root} data-live={live || undefined} className={expanded ? 'shell expanded' : 'shell'}>
     <header className="masthead">
       <h1 className="brand"><span className="sign" aria-hidden="true"><span /></span> <span>SURAKACCHA</span></h1>
-      <span className="mode"><i /> {live ? 'SURAKACCHA Live' : t(telemetry ? 'Speed study' : 'Simulation')}</span>
+      <span className="mode"><i /> {live ? (language === 'hi' ? 'वाहन लिंक' : 'Vehicle link') : t(telemetry ? 'Speed study' : 'Simulation')}</span>
       {!live && <a className="pair-entry" href="?live">{language === 'hi' ? 'लाइव ड्राइव' : 'Live drive'}</a>}
       <a className="pair-entry" href={pair === null && !telemetry && !live ? '?pair' : window.location.pathname}>
         {t(pair === null && !telemetry && !live ? 'Pair devices' : 'Simulator')}

@@ -6,12 +6,12 @@ import { translate, type Language } from './language'
 import type { Reading } from './LiveDrive'
 import { gpsMotion, gpsSpeed } from './gpsRoad'
 
-type Props = { language: Language; active?: boolean } & (
+type Props = { language: Language; active?: boolean; onMotion?: (value: ReturnType<typeof pairMotion>) => void } & (
   | { elapsedMs: number | null; gps?: never }
   | { gps: Reading | undefined; elapsedMs?: never }
 )
 
-export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
+export function PairRoad({ language, elapsedMs, gps, active = true, onMotion }: Props) {
   const [view, setView] = useState<'road' | 'wide' | 'overhead'>('road')
   const canvas = useRef<HTMLCanvasElement>(null)
   const clock = useRef({ elapsedMs, gps, received: performance.now() })
@@ -33,6 +33,7 @@ export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
     state.zones = []
     const positions = new Map<string, number>()
     let renderedGap: number | null = null
+    let lastReading = ''
     let last = performance.now()
     let frame = 0
     function draw(now: number) {
@@ -59,6 +60,11 @@ export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
       last = now
       chaser.speedKmh = Math.round((motion.follower ?? 0) * 3.6)
       leader.speedKmh = Math.round((motion.lead ?? 0) * 3.6)
+      if (onMotion && active && !('animate' in motion)) {
+        const reading = [leader.speedKmh, chaser.speedKmh, Math.round(motion.gap)].join('/')
+        if (reading !== lastReading) onMotion(motion)
+        lastReading = reading
+      }
       positions.set(chaser.id, travelled.current)
       // Until both fixes arrive, use a stationary role diagram with an unknown gap.
       positions.set(leader.id, travelled.current + (renderedGap ?? 80))
@@ -78,7 +84,7 @@ export function PairRoad({ language, elapsedMs, gps, active = true }: Props) {
     }
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [language, active, view])
+  }, [language, active, view, onMotion])
 
   const hi = language === 'hi'
   const labels = hi ? { road: 'सड़क', wide: 'विस्तृत', overhead: 'ऊपर से' } :
