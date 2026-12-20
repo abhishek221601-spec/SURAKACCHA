@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && npm run build:pair",
+    "build:pair": "tsc -p tsconfig.server.json && esbuild server/start.ts --bundle --platform=node --format=esm --outfile=.amplify/pair-server.mjs",
+    "start": "node .amplify/pair-server.mjs",
     "test": "vitest run",
     "loadtest": "esbuild scripts/loadtest.ts --bundle --platform=node --format=esm --packages=external --outfile=.amplify/loadtest.mjs && node .amplify/loadtest.mjs",
     "scorecard": "esbuild scripts/scorecard.ts --bundle --platform=node --format=esm --outfile=.amplify/scorecard.mjs && node .amplify/scorecard.mjs"

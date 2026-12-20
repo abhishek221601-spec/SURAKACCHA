@@ -2,6 +2,22 @@ export type Language = 'en' | 'hi'
 export type Translate = (label: string) => string
 
 const hindi: Record<string, string> = {
+  'Pair devices': 'फ़ोन जोड़ें', 'Simulator': 'सिमुलेटर', 'Loading…': 'लोड हो रहा है…',
+  'Use two parked cars to stage a shared simulation. This demo uses simulated traffic only.': 'दो खड़ी गाड़ियों से साझा डेमो दिखाएँ। इसमें केवल सिमुलेटेड यातायात है।',
+  'Creating room…': 'सत्र बन रहा है…', 'Create demo room': 'डेमो सत्र बनाएँ',
+  'Paired simulation': 'साझा सिमुलेशन', 'Lead vehicle': 'आगे की गाड़ी', 'Following vehicle': 'पीछे की गाड़ी',
+  'Room unavailable': 'सत्र उपलब्ध नहीं', 'Reconnecting…': 'फिर से जुड़ रहा है…', 'Connected': 'जुड़ा है', 'Joining room…': 'सत्र से जुड़ रहा है…',
+  'Invite following phone': 'पीछे वाला फ़ोन जोड़ें', 'Follower link': 'पीछे वाले फ़ोन का लिंक', 'Copy link': 'लिंक कॉपी करें',
+  'Open this link on the other phone. Both phones use the same simulated run.': 'यह लिंक दूसरे फ़ोन पर खोलें। दोनों फ़ोन एक ही सिमुलेशन देखेंगे।',
+  'Link copied': 'लिंक कॉपी हो गया', 'Link selected. Copy it to share.': 'लिंक चुना गया। शेयर करने के लिए कॉपी करें।',
+  'For another phone, use the public or network address to create the room link.': 'दूसरे फ़ोन के लिए सार्वजनिक या नेटवर्क पते से लिंक बनाएँ।',
+  'Follower connected': 'पीछे वाला फ़ोन जुड़ा है', 'Waiting for follower': 'पीछे वाले फ़ोन की प्रतीक्षा है',
+  'Simulate sudden brake': 'अचानक ब्रेक का सिमुलेशन', 'Follower alert': 'पीछे की गाड़ी की चेतावनी',
+  'Last warning': 'पिछली चेतावनी', 'Waiting for a simulated stop': 'सिमुलेटेड रुकावट की प्रतीक्षा है',
+  'Sound on': 'आवाज़ चालू', 'Enable warning sound': 'चेतावनी की आवाज़ चालू करें',
+  'Room expired or unavailable.': 'सत्र समाप्त है या उपलब्ध नहीं है।',
+  'Pairing server unavailable.': 'फ़ोन जोड़ने वाला सर्वर उपलब्ध नहीं है।',
+  'Pairing server unavailable. Open SURAKACCHA from the pairing server.': 'फ़ोन जोड़ने वाला सर्वर उपलब्ध नहीं है। SURAKACCHA को उसी सर्वर से खोलें।',
   'Simulator controls': 'सिमुलेटर नियंत्रण', 'Controls': 'नियंत्रण', 'Traffic': 'यातायात', 'Setup': 'सेटिंग',
   'Inspector': 'निरीक्षक', 'View': 'दृश्य', 'Active alerts': 'सक्रिय चेतावनियाँ',
   'Ready': 'तैयार', 'Running': 'चल रहा है', 'Paused': 'रुका हुआ है', 'Error': 'त्रुटि',

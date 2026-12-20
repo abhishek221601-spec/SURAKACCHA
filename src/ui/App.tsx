@@ -19,6 +19,7 @@ import { nextTab } from './keyboardNavigation'
 import './style.css'
 
 const StreetMap = lazy(() => import('./StreetMap'))
+const PairDemo = lazy(() => import('./PairDemo'))
 const colorNames = ['Mint', 'Blue', 'Violet', 'Gold', 'Pink', 'Silver']
 const panelNames = ['Demo', 'Controls', 'Traffic', 'Setup'] as const
 type Panel = typeof panelNames[number]
@@ -49,6 +50,7 @@ function App() {
   const [layout, setLayout] = useState<RoadLayout>(DEFAULT_LAYOUT)
   const [view, setView] = useState<ViewSettings>({ camera: 'driver', panel: 'Demo', viewRange: 550, tilt: 6 })
   const [returnFocus, setReturnFocus] = useState<ReturnFocus>(null)
+  const pair = new URLSearchParams(window.location.search).get('pair')
   const t = useMemo(() => translate(language), [language])
   const root = useRef<HTMLDivElement>(null)
 
@@ -87,6 +89,9 @@ function App() {
     <header className="masthead">
       <h1 className="brand"><span className="sign" aria-hidden="true"><span /></span> <span>SURAKACCHA</span></h1>
       <span className="mode"><i /> {t('Simulation')}</span>
+      <a className="pair-entry" href={pair === null ? '?pair' : window.location.pathname}>
+        {t(pair === null ? 'Pair devices' : 'Simulator')}
+      </a>
       <select className="language-select" aria-label={t('Language')} value={language}
         onChange={event => setLanguage(event.target.value === 'hi' ? 'hi' : 'en')}>
         <option lang="en" value="en">English</option><option lang="hi" value="hi">हिन्दी</option>
@@ -95,11 +100,14 @@ function App() {
         <span aria-hidden="true">⛶</span> {t(fullscreen || expanded ? 'Exit full screen' : 'Full screen')}
       </button>
     </header>
-    <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
+    {pair === null ? <SimulationView key={run} scenario={scenario} signals={signals} setSignals={setSignals}
       visibility={visibility} setVisibility={setVisibility} language={language} layout={layout} setLayout={setLayout}
       view={view} setView={update => setView(current => ({ ...current, ...update }))} returnFocus={returnFocus}
       reset={() => { setReturnFocus('play'); setRun(value => value + 1) }}
       choose={next => { setReturnFocus('scenario'); setScenario(next); setRun(value => value + 1) }} />
+      : <Suspense fallback={<main className="pair-onboard panel">{t('Loading…')}</main>}>
+        <PairDemo inviteId={pair || null} language={language} t={t} />
+      </Suspense>}
   </div>
 }
 
