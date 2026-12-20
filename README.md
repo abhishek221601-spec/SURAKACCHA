@@ -1,130 +1,108 @@
-# SURAKACCHA · Highway Simulator
+# SURAKACCHA
 
-A simulated highway for Winter Hacks (WeMakeDevs × AWS).
+**A highway warning prototype for fog, sudden stops and road impacts**  
+Winter Hacks · WeMakeDevs × AWS
 
-The app starts in memory mode. See [AWS.md](AWS.md) for the Amplify Gen 2 sandbox, DynamoDB checkpoints, Lambda alerts, latency script, and branch deployment.
+Imagine a car stopping in fog beyond the next visible stretch of road. What could the vehicle behind learn from the phone in that car? SURAKACCHA lets two equipped vehicles share motion updates through an internet-connected server. The following phone can show a possible stop ahead, sound a warning and vibrate on supported devices.
 
-## Run locally
+**Try the 20-second simulation first.** It runs on one computer without AWS, GPS or a moving vehicle. The GPS pilot is for a permitted private course with passenger observers. The prototype cannot control a vehicle, identify an unequipped car or guarantee a warning.
 
-Use Node.js 22.12 or later. Run these commands from the project folder.
+[Quick start](#quick-start) · [AWS architecture](#where-aws-fits) · [One-page diagram](submission/SURAKACCHA-one-chart.pdf) · [Test guide](#testing-and-evaluation) · [AI disclosure](AI_USAGE.md)
+
+## What the vehicles can share
+
+| Situation | What SURAKACCHA does | What to watch for |
+| --- | --- | --- |
+| Fog or low visibility | The simulator compares selected visibility with estimated stopping distance. The paired demo shows how a message can reach the following screen even when the lead vehicle is hard to see. | Reduce visibility under **Setup**. The advisory changes without changing either car’s actual speed. |
+| Sudden stop or rapid slowing | The Leader phone shares GPS updates. The server checks for a speed drop, compatible headings and a nearby Chaser. | A qualifying event within 200 m can trigger a visual warning, sound and vibration. The system cannot read the brake pedal. |
+| Stopped traffic ahead | The standalone simulator confirms a stop and calculates time to hazard for traffic behind it in the same direction. | Compare **Sudden stop**, **Opposite carriageway** and **Toll plaza** to see when warnings are suppressed. |
+| Possible pothole or rough road | A phone can flag a jolt for review. Participants confirm while parked. The host groups nearby reports and prepares an inspection request. | Five distinct invitations and browser IDs within 200 m and five minutes produce a draft. A jolt does not prove a pothole or crash. No email is sent. |
+
+## Quick start
+
+Install Git and Node.js 22.12 or later. Run these commands from a terminal.
 
 ```sh
+git clone https://github.com/abhishek221601-spec/SURAKACCHA.git
+cd SURAKACCHA
 npm ci
-npm test
 npm run dev
 ```
 
-Open the local URL printed by Vite. `npm run build` checks the TypeScript and creates the production site in `dist/`.
+Open the local address printed by Vite. If it uses the default port, these links open the two main experiences.
 
-## Reproduce the scorecard
+1. **[Computer dashboard](http://localhost:5173/?live&host)** — Select **Start simulation**, then **Play demo**. Watch the Leader stop and the Chaser slow. The second half simulates five road-impact votes and opens an email preview. Choose **Replay** to repeat.
+2. **[Highway simulator](http://localhost:5173/)** — Choose **Sudden stop** and press **Start**. Inspect the warning timeline, adjust visibility and try **All-clear**. The highway is 3 km long and advances in 100 ms steps.
 
-Run this from the project folder. Enter a device model and a short network description. Leave out names, hostnames, IP addresses, and locations. Omitting those two options leaves fill-in fields in both reports.
+To present a production build locally, run `npm run build` followed by `npm start`. Open [the host screen on port 5175](http://127.0.0.1:5175/?live&host). Keep the server running.
+
+### Connect two phones
+
+Open the dashboard through an HTTPS address reachable by both phones. A localhost QR code points back to the scanning device. Follow the [connection guide](PAIR_DEMO.md) for network setup and [paired session guide](LIVE_DRIVE.md) for GPS permissions.
+
+1. Choose **Start simulation** for a parked rehearsal or **Connect phone GPS** for the controlled pilot. Give each participant their own private invitation.
+2. Join as **Leader** and **Chaser**. Check both indicators and test sound on the Chaser. A connected phone can still be waiting for a usable GPS fix.
+3. Choose Road, Wide, Overhead or Map. **Vehicle route** illustrates relative spacing. **Street map** can center on your own device with permission. It does not plot the other phone’s coordinates.
+4. End the session after the demo. If a phone disconnects, use **Replace offline phone** for a fresh invitation.
+
+## How communication works
+
+The phones communicate through a server over the internet. They do not require a Bluetooth link. In GPS mode each phone sends position, speed, heading, accuracy and time approximately once a second. The server returns a shared session view with estimated straight-line distance and warning state. Stale readings pause alerts. A speed estimated from changing positions is for display only.
+
+The paired GPS detector and the simulator use different rules. The paired detector checks the Leader’s speed change directly. It never waits for a group vote to issue a stop warning.
+
+- **Simulated incidents** need two distinct reports within 30 seconds or a continuous stop lasting 20 seconds. Exclusion zones suppress stops. Three qualifying vehicles passing at 40 km/h or faster clear an incident early. Otherwise it expires 120 seconds after confirmation.
+- **Time to hazard** is distance in metres divided by speed in metres per second, with a minimum denominator of 0.1. Red means at most 8 seconds, amber means above 8 through 20 seconds, and green means above 20 seconds. These cutoffs are illustrative.
+- **Fog advisory** uses manually selected visibility, a 1.5-second reaction time and a friction coefficient of 0.5 on level ground. These are assumptions, advisory only, not a legal speed limit. The app does not measure fog. See the [model](src/core/safeSpeed.ts) and [fog guidance in the UK Highway Code](https://www.gov.uk/guidance/the-highway-code/driving-in-adverse-weather-conditions-226-to-237).
+
+## Where AWS fits
+
+The default demo runs on a computer with in-memory sessions. The repository contains two independent AWS backend implementations and an optional archive template. Deployment to an AWS account has not been verified.
+
+![SURAKACCHA system diagram showing the computer host, optional AWS backends and separate warning paths](submission/SURAKACCHA-one-chart.png)
+
+| AWS service | Role in this project | Implementation |
+| --- | --- | --- |
+| AWS Amplify Gen 2 and Amplify Hosting | Build the Vite frontend from GitHub and generate the client configuration. | [Build settings](amplify.yml) and [backend](amplify/backend.ts) |
+| AWS AppSync and Amazon DynamoDB | Amplify Data exposes GraphQL operations for simulated Vehicle and HazardReport records. The browser saves and reloads the current run. | [Schema](amplify/data/resource.ts) and [store](src/store/amplifyStore.ts) |
+| AWS Lambda for simulation | The calculateAlerts query passes a snapshot to a stateless function using the shared TypeScript rules. The UI separates server calculation time from query round-trip time. | [Handler](amplify/functions/calculate-alerts/handler.ts) |
+| AWS SAM, Amazon API Gateway and AWS Lambda | An alternative to the computer server for paired sessions. POST /api/live calls the same session logic as the local server. | [SAM template](infra/live.yaml) and [handler](server/liveLambda.ts) |
+| DynamoDB and AWS IAM | Temporary session records use version checks and TTL. The live function can read and write items in its session table. | [Room logic](server/live.ts) and [permissions](infra/live.yaml) |
+| Amazon S3 | Optional private, encrypted archive for consented speed-study exports without coordinates. Upload is manual, with a seven-day expiration rule. | [Archive template](infra/telemetry-storage.json) |
+
+**Future options** include Amazon Bedrock for English and Hindi summaries of confirmed reports and Amazon SES for delivery to an approved authority inbox. Neither is integrated. Current alerts use deterministic rules and the email preview is generated from a template.
+
+### Enable AWS independently
+
+| Setting | Effect |
+| --- | --- |
+| Leave both settings unset | Run the local simulator and computer-hosted sessions. |
+| `VITE_STORE=cloud` | Use the [Amplify sandbox or branch deployment](AWS.md) and generated `amplify_outputs.json`. Poll every 2.5 seconds while running. Failed calls fall back to local calculation. |
+| `VITE_LIVE_URL` | Set the deployed [paired HTTP API](LIVE_DRIVE.md) URL for the host and phones. Deploying Amplify alone does not create this endpoint. |
+
+AWS requests and storage may incur charges. The simulator uses a seven-day public demo API key for synthetic data only. Keep secrets out of client settings. Replace demo authorization before wider deployment and clean up unused AWS resources after the event.
+
+## Testing and evaluation
 
 ```sh
 npm test
-npm run scorecard -- --seed 207 --device "device model" --network "offline or connection type"
+npm run build
+npm run build:live
+npm run scorecard -- --seed 207
 ```
 
-Open `results/scorecard.md` for the tables and `results/scorecard.json` for the inputs and measurements from individual trials. The command regenerates both files with one UTC timestamp. Reuse the seed to reproduce simulation inputs and outcomes. Computation and network timings vary with the execution. Generated reports are Git-ignored.
+Vitest covers the core rules, scenarios, session handling, map spacing, reporting and Lambda handler. The scorecard regenerates local Markdown and JSON under `results/`. It compares trust rules with a single-stop baseline and measures local latency for 100, 500 and 1,000 simulated vehicles. Reusing a seed repeats the inputs. Timing varies by device. See [scorecard instructions](GUIDE.md#reproduce-the-scorecard) before opting into paid cloud traffic.
 
-The scenario runner jitters the scripted event times by whole simulation ticks and randomizes vehicle positions, gaps, and moving speeds. The moving truck keeps its intentionally lower speed. The single-report case ends before a second distinct report or the sustained-stop threshold. The sudden-stop case runs long enough to check expiry, and the fog case checks the advisor alongside alerts.
+## Privacy and limitations
 
-Optional cloud timing uses the deployed demo endpoint in `amplify_outputs.json`. AppSync and Lambda can incur charges. Review pricing first and add `--cloud` to the command only when you intend to send traffic. The script sends at most 15 sequential queries, writes zero DynamoDB rows, and stops on the first error. [AppSync pricing](https://aws.amazon.com/appsync/pricing/) · [Lambda pricing](https://aws.amazon.com/lambda/pricing/)
+GPS mode shares precise readings with the session server. Treat invitation links as private. Sessions expire after 15 minutes. DynamoDB cleanup can occur later. Map tile requests reveal the displayed area to the tile provider. The optional nearby-road lookup sends rounded coordinates to Overpass. Keep recordings, real locations and generated credentials out of Git.
 
-## Demo
+GPS can lag, lose accuracy or confuse nearby roads. It cannot establish lane membership. Browser IDs cannot verify five independent people. Use a passenger observer and keep drivers focused on the course. Scripted outcomes do not establish real-world accident prevention or warning reliability.
 
-For two equipped cars on a private course, open **Live drive**. [Live session setup and AWS deployment](LIVE_DRIVE.md)
+## Project guide
 
-The live Lambda uses `@aws-sdk/client-dynamodb` to read and conditionally update one temporary session per pair.
-
-`qrcode.react` generates the two phone links locally. Open `?live&connect` on the laptop, scan the first code on the lead phone, then scan the lead phone's invitation on the following phone.
-
-For a controlled private course, see [the two-phone speed recording guide](LIVE_TELEMETRY.md). It covers post-run comparison and optional private AWS storage.
-
-For one simulated run shared across two phones, use **Pair devices** and follow [the two-phone demo guide](PAIR_DEMO.md). It covers a private Wi-Fi rehearsal and using separate internet connections.
-
-Choose **Sudden stop** and press **Start**. Watch the pending marker become confirmed and the following cars show a distance and time to hazard. Try changing visibility, then choose **All-clear** to see the marker disappear after three qualifying passes.
-
-| Scenario | Expected result |
-| --- | --- |
-| Sudden stop | Two distinct reports confirm the stop at 1.2 s. The initial alerts are red for Car A and amber for Car B. |
-| Slow truck | The truck continues at 22 km/h and produces no hazard. |
-| Opposite carriageway | A downbound stop confirms at 21 s. Upbound vehicles receive zero alerts. |
-| Toll plaza | A stop in the highlighted exclusion zone produces zero alerts. |
-| Single report | One reporter and their repeat leave the hazard pending. A second reporter confirms it at 6 s. The tests also replay the scenario without that second reporter and confirm at 21 s. |
-| All-clear | Three distinct same-direction vehicles pass at 72 km/h. The marker and any remaining alerts clear. |
-
-Use **Full screen** to expand the game view. **Driver** shows a perspective view facing along the selected car's direction. Adjust **View range** and **Camera tilt** below the road, choose **Follow** for a closer top-down view, or choose **Route** for the full 3 km simulation with zoom, a map-center slider, and selectable vehicle markers. Select a car on the road, in the dropdown, or in the live vehicle list to change its speed, brake, or start it moving again. Set the direction and speed before adding a vehicle. Amber and red warning tones have distinct patterns. Use **Test feedback** to try sound and vibration, which depends on the device and browser. Reset and scenario changes retain your visibility and feedback settings.
-
-**Map** opens an interactive OpenStreetMap street map centered on a demo area in New Delhi. Drag to pan, use the zoom buttons or touch gestures, and use **Reset map** to return to the demo area. **Use my location** asks for browser permission and centers the street map on your device. The app keeps the location marker in memory while the view is open. Map tile requests identify the displayed area to the tile provider.
-
-The map uses Leaflet and loads tiles only when **Map** is open. The OpenStreetMap public tile service is intended for lightweight interactive use. To configure another tile service before starting Vite or building, set `VITE_STREET_TILES_URL` and `VITE_STREET_TILES_ATTRIBUTION` together. [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
-
-Use **Chase** for a wider third-person view and **Car paint** to color individual cars. The language selector switches between English and Hindi, including spoken alerts when the browser has a matching voice. **Road layout** lets you change lanes in each direction. **Match nearby road** makes a one-time request using your permission and sends rounded coordinates to OpenStreetMap Overpass. Only lane counts are applied to the simulated view. Geolocation can require HTTPS and can be blocked in embedded browsers. Use the manual controls if the location is imprecise or lane tags are missing or ambiguous.
-
-For a demo, press **Start** with **Sudden stop** selected to see the stop, confirmation, and first warnings appear under **Demo**. Choose **All-clear** and start again to log the qualifying passes and clearance. The timeline retains these events after traffic passes, until the scenario is reset.
-
-The inspector groups vehicle controls and paint under **Controls**, the live vehicle list under **Traffic**, and fog, road layout, and alert preferences under **Setup**.
-
-Press **Space** to start or pause when focus is outside an interactive control. In the inspector, use the arrow keys to switch between tabs. On narrow screens, **Inspector** jumps directly to the active tab. Resetting or selecting a scenario preserves your camera and inspector selection.
-
-## Files and dependencies
-
-| File | Purpose |
-| --- | --- |
-| `package.json` | Defines dependencies and the dev, test, and build commands. |
-| `package-lock.json` | Records exact installed versions for repeatable installs with `npm ci`. |
-| `tsconfig.json` | Enables strict checking for the app and test TypeScript. |
-| `.gitignore` | Excludes installs, build output, environment files, and Amplify generated outputs. |
-| `index.html` | Hosts the React root and loads the TypeScript entry point. |
-| `README.md` | Explains setup, the demo scenarios, and the model’s assumptions. |
-| `AI_USAGE.md` | Records where AI contributed and what remains for human review. |
-| `src/main.tsx` | Mounts React into the HTML page. |
-| `src/core/types.ts` | Defines the shapes of vehicles, reports, alerts, and hazard locations. |
-| `src/core/config.ts` | Holds the illustrative alert thresholds, trust settings, and advisor defaults. |
-| `src/core/alerts.ts` | Calculates distance, time and severity for vehicles approaching a confirmed hazard. |
-| `src/core/trust.ts` | Advances hazard status from reports, stop duration, qualifying passes, and expiry. |
-| `src/core/safeSpeed.ts` | Solves the stopping-distance equation and converts its result to km/h. |
-| `src/core/core.test.ts` | Tests the pure rules, including thresholds, expiry, and both directions. |
-| `src/sim/simulator.ts` | Advances vehicle positions and incidents in 100 ms steps and returns each vehicle’s nearest alert. |
-| `src/sim/scenarios.ts` | Defines the six presets, their timed actions, and the expected outcomes shown in the app. |
-| `src/sim/simulator.test.ts` | Replays each scenario using the simulation clock and checks road-end wrapping. |
-| `src/store/store.ts` | Defines the asynchronous storage interface and a map-backed implementation. |
-| `src/store/session.ts` | Routes ticks and user actions through the store in order. |
-| `src/store/store.test.ts` | Checks storage upserts, report retention, and ordered simulation updates. |
-| `src/ui/App.tsx` | Renders the controls, live readings, advisor, and English alert text. It also tries Hindi speech. |
-| `src/ui/RoadCanvas.tsx` | Draws the highway, moving vehicle icons, exclusion zone, and hazard markers. |
-| `src/ui/style.css` | Styles the controls and makes the dashboard adapt to narrower screens. |
-
-| Direct dependency | Why it’s here |
-| --- | --- |
-| `react` | Builds the interactive dashboard from components. |
-| `react-dom` | Mounts React in the browser. |
-| `@types/react` | Gives TypeScript the React type definitions. |
-| `@types/react-dom` | Gives TypeScript the React DOM type definitions. |
-| `typescript` | Checks application and test types. |
-| `vite` | Serves the local app and bundles production files. |
-| `vitest` | Runs unit and scenario tests. |
-| `leaflet` | Provides street map panning, zoom, scale, and attribution. |
-| `@types/leaflet` | Gives TypeScript the Leaflet type definitions. |
-
-## Checkpoints
-
-After installing dependencies, use `npm test` and `npm run dev` at each checkpoint. The scaffold commit precedes the first test files and serves a placeholder page. The dashboard is available in step 5.
-
-| Step | Suggested commit message |
-| --- | --- |
-| 1 | `chore: scaffold the TypeScript app` |
-| 2 | `feat: add pure highway safety rules` |
-| 3 | `feat: script six highway simulation scenarios` |
-| 4 | `feat: add an in-memory simulation store` |
-| 5 | `feat: build the highway simulator dashboard` |
-
-## Assumptions
-
-- Positions increase upbound and decrease downbound. Vehicles wrap at the end of the 3 km road. The simulation has no collision or lane-change model, so passing through a marker is intentional.
-- Scripted reports refer to the exact position and direction of a stop. Their timestamps use the simulation clock. A stop is zero speed and the 120 s expiry starts at confirmation. An incident stays cleared or expired for the rest of that run. Passes count after confirmation and each vehicle ID counts once.
-- The 8 s and 20 s cutoffs are illustrative values to review against road-safety research. UK Highway Code Rule 126 gives stopping-distance context. Its guidance and this simulation’s alert tiers have different purposes. [UK Highway Code, rules 125–126](https://www.gov.uk/guidance/the-highway-code/general-rules-techniques-and-advice-for-all-drivers-and-riders-103-to-158#rule126)
-- The advisor uses a 1.5 s reaction time and 0.5 friction coefficient on a flat road, with stopping distance equal to selected visibility. These are assumptions, advisory only, not a legal speed limit.
-- Hindi speech depends on the browser exposing a `hi-IN` voice. The app always displays the alert in English. The calculation timer measures alert computation only, and very fast calculations can display 0.000 ms because of browser timer resolution.
-- In memory mode, data lives in the browser for a single run. In cloud mode, the browser saves regular DynamoDB checkpoints and uses sampled Lambda alerts.
+- [Simulator controls, file guide and dependencies](GUIDE.md)
+- [Amplify setup, costs and deployment](AWS.md)
+- [Two-phone simulation](PAIR_DEMO.md) and [controlled GPS pilot](LIVE_DRIVE.md)
+- [Private speed study](LIVE_TELEMETRY.md)
+- [Submission diagrams](submission/README.md) and [editable architecture](submission/SURAKACCHA-one-chart.drawio)

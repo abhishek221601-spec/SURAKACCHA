@@ -14,7 +14,7 @@ Use **Replay** to run the sequence again or **Exit demo** to cancel during playb
 
 ## Road impacts and camera views
 
-Choose **Road**, **Wide** or **Overhead** under the paired highway. Each screen can choose independently.
+Choose **Road**, **Wide**, **Overhead** or **Map** under the paired highway. Each screen can choose independently. Map shows relative spacing on an illustrative route. Street map loads external tiles and offers optional centering on your own device.
 
 In **Start simulation**, the computer operator can press **Simulate one driver confirmation** five times. The fifth simulated vote creates a clearly labelled email preview. **Reset traffic** starts the demonstration over.
 

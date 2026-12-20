@@ -1,5 +1,7 @@
 # SURAKACCHA | Winter Hacks
 
+For the consolidated AWS overview, use the [one-page chart](SURAKACCHA-one-chart.pdf), [high-resolution image](SURAKACCHA-one-chart.png) or [editable diagram](SURAKACCHA-one-chart.drawio).
+
 Use [the overview image](SURAKACCHA-1.png) for a single architecture upload or [the five-page PDF](SURAKACCHA-architecture.pdf) for the full submission. Open [the editable source](SURAKACCHA.drawio) in diagrams.net. The numbered PNGs correspond to the PDF pages.
 
 1. System overview and deployment status

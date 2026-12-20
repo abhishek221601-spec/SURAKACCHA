@@ -10,3 +10,12 @@ cdk.out/
 /results/scorecard.md
 /results/scorecard.json
 surakaccha-*-speed.json
+.aws/
+.aws-sam/
+*.pem
+*.key
+*.p12
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

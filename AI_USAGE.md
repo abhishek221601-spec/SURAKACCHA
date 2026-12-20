@@ -5,6 +5,8 @@
 Codex created the scaffold, implemented the simulator and dashboard, wrote and ran tests, and drafted the project documentation.
 Codex also added the Gen 2 backend, Lambda handler, DynamoDB adapter, cloud polling, and the opt-in latency script, using AWS documentation to check their APIs.
 
+Codex also contributed the paired-phone simulation, experimental GPS and motion workflows, map views, scorecard, architecture diagrams and GitHub documentation. The running warning logic uses deterministic TypeScript rules. Amazon Bedrock is a proposal only.
+
 ## Human verification
 
 - [ ] Run all six scenarios on the hackathon demo machine.
