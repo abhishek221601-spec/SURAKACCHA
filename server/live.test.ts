@@ -55,6 +55,18 @@ it('reports a 100 m stop without returning positions or keys and clears stale da
   expect((await live(rooms, { ...rear, fix }, time + 16000)).data).toMatchObject({ gap: null, lead: null })
 })
 
+it.each([175, 200, 201])('checks the Chaser stop alert at %i metres', async distance => {
+  const { rooms, lead, rear, now, fix } = await pair()
+  const lat = distance / 6371000 * 180 / Math.PI
+  await live(rooms, { ...lead, fix: { ...fix, lat, time: now + 1000 } }, now + 1000)
+  const time = now + 2000
+  await live(rooms, { ...lead, fix: { ...fix, lat, time, speed: 0, heading: null } }, time)
+  const result = await live(rooms, { ...rear, fix: { ...fix, time } }, time)
+  expect(result.data).toMatchObject({ gap: expect.closeTo(distance, 5), aligned: true })
+  const event = (result.data as { event?: { kind: string } }).event
+  expect(event?.kind).toBe(distance <= 200 ? 'stop' : undefined)
+})
+
 it('shows separation without phone speed and keeps derived speeds out of alerts', async () => {
   const { rooms, lead, rear, now, fix, front } = await pair()
   const missing = { ...fix, speed: null, heading: null }

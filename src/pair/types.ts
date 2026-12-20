@@ -4,6 +4,8 @@ import type { Simulation } from '../sim/simulator'
 export type PairAction = 'brake' | 'reset'
 export const PAIR_LEAD = 'Leader'
 export const PAIR_FOLLOWER = 'Chaser'
+// Requested private-course test radius, not a validated stopping distance.
+export const ALERT_RADIUS_M = 200
 
 // Both cars cruise at 72 km/h. After the leader stops, the chaser reacts
 // for one second and decelerates uniformly over five seconds.

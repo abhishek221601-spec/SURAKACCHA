@@ -7,6 +7,15 @@ type Urgent = 'amber' | 'red'
 
 const rank = { amber: 1, red: 2 }
 
+export function vibrateWarning(device: Partial<Pick<Navigator, 'vibrate'>>, level: Urgent) {
+  const pattern = level === 'red' ? [160, 75, 160, 75, 200] : [100, 60, 100]
+  try {
+    return device.vibrate?.(pattern) ?? false
+  } catch {
+    return false
+  }
+}
+
 function beep(context: AudioContext, level: Urgent) {
   const notes = level === 'red' ? [760, 880, 1040] : [520, 660]
   const start = context.currentTime
@@ -40,7 +49,7 @@ export function useWarningSignals(alerts: readonly Alert[], running: boolean, se
     if (settings.sound) void unlockSound()?.then(() => {
       if (audio.current?.state === 'running') beep(audio.current, 'amber')
     }).catch(() => {})
-    if (settings.vibration && canVibrate) navigator.vibrate([100, 60, 100])
+    if (settings.vibration) vibrateWarning(navigator, 'amber')
   }
 
   useEffect(() => {
@@ -58,7 +67,7 @@ export function useWarningSignals(alerts: readonly Alert[], running: boolean, se
     delivered.current = current
     if (!next) return
     if (settings.sound && audio.current?.state === 'running') beep(audio.current, next)
-    if (settings.vibration && canVibrate) navigator.vibrate(next === 'red' ? [160, 75, 160, 75, 200] : [100, 60, 100])
+    if (settings.vibration) vibrateWarning(navigator, next)
     const speech = window.speechSynthesis
     if (!settings.voice || !speech || typeof SpeechSynthesisUtterance === 'undefined') return
     const voice = speech.getVoices().find(item => item.lang.toLowerCase().split('-')[0] === language)

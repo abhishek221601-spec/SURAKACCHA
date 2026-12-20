@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { pairMotion } from '../src/pair/types'
+import { ALERT_RADIUS_M, pairMotion } from '../src/pair/types'
 
 export type Fix = { lat: number; lon: number; speed: number | null; heading: number | null; accuracy: number; time: number }
 type Role = 'lead' | 'follower'
@@ -148,7 +148,7 @@ function snapshot(room: Room, now: number) {
     b.heading !== null && room.direction !== undefined && b.speed >= 2 &&
     Math.cos(b.heading * rad - bearing) > .94 && Math.cos(room.direction * rad - bearing) > .94 &&
     gap > a.accuracy + b.accuracy
-  const event = aligned && gap <= 150 && room.event && now - room.event.time <= 4500 ? room.event : undefined
+  const event = aligned && gap <= ALERT_RADIUS_M && room.event && now - room.event.time <= 4500 ? room.event : undefined
   return { ...speeds, gap, aligned, event, synchronized }
 }
 
