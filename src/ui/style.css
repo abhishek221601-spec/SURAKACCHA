@@ -251,6 +251,19 @@ button.paint-chip[aria-pressed="true"] { outline: 2px solid var(--accent); outli
 .green { color: var(--green); }
 .muted { color: var(--muted); }
 
+.pair-start { display: grid; grid-template-columns: 1.6fr 1fr; max-width: 1050px; margin: 4vh auto; overflow: hidden; }
+.pair-preview { position: relative; min-height: clamp(380px, 65vh, 690px); }
+.pair-preview .road, .road.paired-perspective { cursor: default; }
+.pair-start section { align-self: center; padding: clamp(18px, 3vw, 36px); }
+.pair-start h2 { font-size: 1.8rem; letter-spacing: -.04em; }
+.pair-start p { margin: 18px 0 10px; color: var(--muted); }
+.pair-host, .pair-start button { display: block; text-align: center; width: 100%; padding: 12px; min-height: 46px; }
+.pair-host { border-radius: 8px; border: 1px solid var(--selected-line); text-decoration: none; color: var(--accent); background: var(--selected); }
+.pair-gap { position: absolute; top: 12px; right: 12px; background: #111c2be8; border-radius: 8px; padding: 7px 12px; font-weight: 700; }
+@media (max-width: 720px) {
+  .pair-start { grid-template-columns: 1fr; margin: 0 auto; }
+  .pair-start .pair-preview { min-height: 42dvh; }
+}
 .pair-onboard {
   max-width: 510px;
   margin: clamp(25px, 9vh, 90px) auto 0;

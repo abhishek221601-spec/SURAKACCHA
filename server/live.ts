@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { pairMotion } from '../src/pair/types'
 
 export type Fix = { lat: number; lon: number; speed: number | null; heading: number | null; accuracy: number; time: number }
 type Role = 'lead' | 'follower'
@@ -122,13 +123,9 @@ function snapshot(room: Room, now: number) {
   const phones = presence(room, now)
   const joined = !!room.keys.follower && !room.keys.leadInvite
   if (room.demo) {
-    // Both cruise at 72 km/h. The follower reacts after 1 s and slows over 5 s.
-    const elapsed = room.stoppedAt === undefined ? 0 : Math.max(0, (now - room.stoppedAt) / 1000)
-    const braking = Math.min(5, Math.max(0, elapsed - 1))
-    const travelled = 20 * Math.min(elapsed, 1) + 20 * braking - 2 * braking ** 2
     return {
       phones, joined, now, demo: true, accuracy: {}, estimated: {}, aligned: true, synchronized: true,
-      lead: room.stoppedAt === undefined ? 20 : 0, follower: 20 - 4 * braking, gap: 100 - travelled,
+      ...pairMotion(room.stoppedAt === undefined ? null : now - room.stoppedAt),
       event: room.stoppedAt === undefined ? undefined : { time: room.stoppedAt, kind: 'stop' },
     }
   }

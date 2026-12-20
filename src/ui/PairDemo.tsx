@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { PAIR_FOLLOWER, PAIR_LEAD, type NewPair, type PairAction, type PairSnapshot } from '../pair/types'
-import { RoadCanvas } from './RoadCanvas'
-import { DEFAULT_LAYOUT } from './roadLayout'
+import { PairRoad } from './PairRoad'
+import { QRCodeSVG } from 'qrcode.react'
 import { useWarningSignals } from './useWarningSignals'
 import type { Language, Translate } from './language'
 
 const POLL_MS = 300
-const NO_PAINT = {}
 
 async function pairFetch<T>(path: string, action?: PairAction | 'create', hostKey?: string): Promise<T> {
   const headers: Record<string, string> = {}
@@ -118,13 +117,18 @@ export default function PairDemo({ inviteId, language, t }: { inviteId: string |
     if (!sound) void warning.unlockSound(true)?.catch(() => {})
   }
 
-  if (!roomId) return <main className="pair-onboard panel">
-    <h2>{t('Pair devices')}</h2>
-    <p>{t('Use two parked cars to stage a shared simulation. This demo uses simulated traffic only.')}</p>
+  if (!roomId) return <main className="pair-start panel">
+    <div className="pair-preview"><PairRoad language={language} elapsedMs={null} /></div>
+    <section>
+    <h2>{t('Leader')} &amp; {t('Chaser')}</h2>
+    <p>{language === 'hi' ? 'कंप्यूटर पर दोनों फ़ोन के लिए अलग QR कोड खोलें।' : 'Open a QR code for each phone on this computer.'}</p>
+    <a className="pair-host" href="?live&host">{language === 'hi' ? 'कंप्यूटर डैशबोर्ड' : 'Open computer dashboard'}</a>
+    <p>{language === 'hi' ? 'दो फ़ोन के लिए आगे वाली गाड़ी पर सत्र बनाएँ।' : 'Using just two phones? Create the room on the Leader phone.'}</p>
     <button className="primary" disabled={busy} onClick={() => void newRoom()}>
       {t(busy ? 'Creating room…' : 'Create demo room')}
     </button>
     {error && <p className="red" role="alert">{t(error)}</p>}
+    </section>
   </main>
 
   const position = snapshot?.state.vehicles.find(car => car.id === chosenCar)
@@ -132,7 +136,7 @@ export default function PairDemo({ inviteId, language, t }: { inviteId: string |
   return <main className="grid pair-grid">
     <section className="stage panel" aria-label={t('Paired simulation')}>
       <header className="pair-heading">
-        <div><h2>{t(host ? 'Lead vehicle' : 'Following vehicle')}</h2>
+        <div><h2>{t(chosenCar)}</h2>
           <p>{t('Paired simulation')}</p>
         </div>
         <span className="run-state" data-running={Boolean(snapshot) && !offline && !error}><i />
@@ -140,19 +144,18 @@ export default function PairDemo({ inviteId, language, t }: { inviteId: string |
         </span>
       </header>
       <div className="road-field">
-        {snapshot && <RoadCanvas state={snapshot.state} alerts={snapshot.alerts} selected={chosenCar}
-          running={snapshot.phase === 'running' && !offline} driver chase={false} follow={false}
-          viewRange={550} tilt={6} mapZoom={1} mapCenter={1500} visibility={120}
-          layout={DEFAULT_LAYOUT} paint={NO_PAINT} t={t} onSelect={() => {}} />}
+        {snapshot && <PairRoad language={language} active={!offline && !error}
+          elapsedMs={snapshot.phase === 'ready' ? null : snapshot.state.now} />}
         {position && <div className="driver-hud">
-          <span>{position.id}</span>
+          <span>{t(position.id)}</span>
           <strong>{position.speedKmh} <small>km/h</small></strong>
         </div>}
       </div>
     </section>
     <aside className="inspector panel">
       {host ? <section className="instrument pair-details">
-        <h2>{t('Invite following phone')}</h2>
+        <h2>{t('Chaser')}</h2>
+        {!snapshot?.followerOnline && <QRCodeSVG value={invite.href} marginSize={4} size={172} />}
         <p>{t('Open this link on the other phone. Both phones use the same simulated run.')}</p>
         <label className="field">{t('Follower link')}
           <input ref={inviteInput} className="pair-link" readOnly value={invite.href} />

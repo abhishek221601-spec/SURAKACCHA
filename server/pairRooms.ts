@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { PAIR_FOLLOWER, PAIR_LEAD, type NewPair, type PairAction, type PairSnapshot } from '../src/pair/types'
-import { SCENARIOS } from '../src/sim/scenarios'
-import { applyAction, createSimulation, nearestAlerts, simulateStep, STEP_MS } from '../src/sim/simulator'
+import { pairMotion } from '../src/pair/types'
+import { applyAction, createSimulation, makeVehicle, nearestAlerts, simulateStep, STEP_MS } from '../src/sim/simulator'
 
-const demo = SCENARIOS.find(scenario => scenario.id === 'sudden')!
+const vehicles = [makeVehicle(PAIR_LEAD, 1500, 72), makeVehicle(PAIR_FOLLOWER, 1400, 72)]
 const ROOM_LIFETIME_MS = 30 * 60 * 1000
 const MAX_ROOMS = 100
-const RUN_MS = 35_000
+const RUN_MS = 6_000
 const FOLLOWER_GRACE_MS = 3500
 
 type Room = {
@@ -33,7 +33,7 @@ export class PairRooms {
     const hostKey = randomUUID()
     const room: Room = {
       hostKey, expires: now + ROOM_LIFETIME_MS, started: null, followerSeen: null,
-      revision: 0, state: createSimulation(demo.vehicles), alerts: [], warning: null,
+      revision: 0, state: createSimulation(vehicles), alerts: [], warning: null,
     }
     this.rooms.set(id, room)
     return { id, hostKey, snapshot: this.snapshot(room, now) }
@@ -54,12 +54,17 @@ export class PairRooms {
     if (hostKey !== room.hostKey) return 'forbidden'
     if (action === 'reset') {
       room.started = null
-      room.state = createSimulation(demo.vehicles)
+      room.state = createSimulation(vehicles)
       room.alerts = []
       room.warning = null
     } else if (room.started === null) {
       room.started = now
       room.state = applyAction(room.state, { type: 'stop', id: PAIR_LEAD })
+      const leader = room.state.vehicles[0]
+      room.state.reports.push({
+        id: 'leader-stop', reporterId: PAIR_LEAD, reportedAt: 0,
+        positionM: leader.positionM, direction: leader.direction,
+      })
     }
     return this.snapshot(room, now)
   }
@@ -77,10 +82,11 @@ export class PairRooms {
     const elapsed = room.started === null ? 0 : Math.min(RUN_MS, now - room.started)
     while (room.state.now + STEP_MS <= elapsed) {
       let state = simulateStep(room.state)
-      // These are simulated reports. A phone joins as a display, not as a sensor.
-      if (state.now === 100 || state.now === 200) {
-        const reporterId = state.now === 100 ? PAIR_FOLLOWER : 'Car B'
-        state = applyAction(state, { type: 'report', targetId: PAIR_LEAD, reporterId })
+      const motion = pairMotion(state.now)
+      state.vehicles[1].speedKmh = Math.round(motion.follower * 3.6)
+      state.vehicles[1].positionM = state.vehicles[0].positionM - motion.gap
+      if (state.now === 200) {
+        state = applyAction(state, { type: 'report', targetId: PAIR_LEAD, reporterId: PAIR_FOLLOWER })
       }
       room.state = state
       room.alerts = nearestAlerts(state)

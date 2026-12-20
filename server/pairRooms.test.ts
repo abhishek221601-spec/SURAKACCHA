@@ -6,6 +6,7 @@ it('shares a host brake and a confirmed warning with the follower on the same cl
   const rooms = new PairRooms(() => now)
   const pair = rooms.create()!
   const guest = rooms.read(pair.id)
+  expect(guest?.state.vehicles.map(car => car.id)).toEqual(['Leader', 'Chaser'])
   expect(guest).toMatchObject({ followerOnline: true, phase: 'ready', warning: null })
   expect(rooms.act(pair.id, '', 'brake')).toBe('forbidden')
   const pending = rooms.act(pair.id, pair.hostKey, 'brake')
@@ -16,10 +17,13 @@ it('shares a host brake and a confirmed warning with the follower on the same cl
   now += 100
   expect(rooms.read(pair.id)).toMatchObject({
     state: { incidents: [{ status: 'confirmed' }] },
-    warning: { vehicleId: 'Car A', level: 'red', atMs: 200 },
+    warning: { vehicleId: 'Chaser', level: 'red', atMs: 200 },
   })
   now += 8000
-  expect(rooms.read(pair.id)?.warning?.vehicleId).toBe('Car A')
+  const finished = rooms.read(pair.id)!
+  expect(finished.warning?.vehicleId).toBe('Chaser')
+  expect(finished.state.vehicles.map(car => car.speedKmh)).toEqual([0, 0])
+  expect(finished.state.vehicles[0].positionM - finished.state.vehicles[1].positionM).toBe(30)
   expect(rooms.act(pair.id, pair.hostKey, 'reset')).toMatchObject({ phase: 'ready', warning: null })
 })
 

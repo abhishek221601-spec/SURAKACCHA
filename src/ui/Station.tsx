@@ -4,6 +4,7 @@ import type { Reading, send as request } from './LiveDrive'
 import type { Language } from './language'
 import { useWarningSignals } from './useWarningSignals'
 import './station.css'
+import { PairRoad } from './PairRoad'
 
 type Access = { id: string; key: string; leadInvite?: string; invite?: string }
 const roles = ['lead', 'follower'] as const
@@ -122,7 +123,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
     finally { setBusy(false) }
   }
 
-  const names = { lead: tr('Lead phone', 'आगे का फ़ोन'), follower: tr('Following phone', 'पीछे का फ़ोन') }
+  const names = { lead: tr('Leader', 'आगे की गाड़ी'), follower: tr('Chaser', 'पीछे की गाड़ी') }
   const labels = { waiting: tr('Waiting to join', 'जुड़ने की प्रतीक्षा'), online: tr('Connected', 'जुड़ा है'), offline: tr('Offline', 'ऑफ़लाइन') }
   return <main className="station">
     <header>
@@ -144,7 +145,10 @@ export function Station({ language, host, send }: { language: Language; host: bo
         </>}
       </div> : <>
         <div className="station-layout">
-          <RoadStrip data={data} language={language} />
+          {demo ? <div className="road-strip pair-preview">
+            <PairRoad language={language} active={!!data} elapsedMs={data?.event ? data.now - data.event.time : null} />
+            <div className="pair-gap">{data?.gap == null ? '—' : Math.round(data.gap)} m</div>
+          </div> : <RoadStrip data={data} language={language} />}
           {roles.map(role => {
             const status = data?.phones[role]
             const invite = role === 'lead' ? access.leadInvite : access.invite

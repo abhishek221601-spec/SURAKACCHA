@@ -118,6 +118,7 @@ export function drawDriverView(
     state: Simulation; alerts: readonly Alert[]; selected: string; visibility: number;
     viewRange: number; tilt: number;
     chase: boolean; layout: RoadLayout; paint: Partial<Record<string, CarColor>>; t: Translate;
+    paired?: boolean
   },
   positions: ReadonlyMap<string, number>,
 ): CarHit[] {
@@ -135,7 +136,7 @@ export function drawDriverView(
   const edge = right * laneUnit
   const centre = median * heading * laneUnit
   const egoLane = layout[ego.direction] ? lanePosition(ego, layout) * heading * laneUnit : 0
-  const near = chase ? -viewRange * .21 : -38
+  const near = options.paired ? -viewRange * .04 : chase ? -viewRange * .21 : -38
   const horizon = height * (.34 - (tilt + 10) / 35 * .23)
   const unit = Math.min(width * .136, 150) * Math.min(1.25, 4 / (layout.up + layout.down))
   const depth = viewRange * .29
@@ -249,7 +250,8 @@ export function drawDriverView(
     hits.push({ id: car.id, x, y: y - size * 21, radiusX: Math.max(12, size * 23), radiusY: Math.max(12, size * 24) })
 
     if (isEgo || hazard || (distance >= 0 && distance < viewRange * .64)) {
-      const label = isEgo ? `${car.id}  ·  ${car.speedKmh} km/h`
+      const label = options.paired ? `${t(car.id)}  ·  ${car.speedKmh} km/h`
+        : isEgo ? `${car.id}  ·  ${car.speedKmh} km/h`
         : hazard ? `${t('Stopped')} · ${Math.abs(Math.round(distance))} m`
         : `${car.id}  ·  ${Math.round(distance)} m`
       const labelY = isEgo ? y + 23 : y - size * 46 - 7

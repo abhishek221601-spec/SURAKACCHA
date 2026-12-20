@@ -2,6 +2,7 @@ export type Language = 'en' | 'hi'
 export type Translate = (label: string) => string
 
 const hindi: Record<string, string> = {
+  'Leader': 'आगे की गाड़ी', 'Chaser': 'पीछे की गाड़ी',
   'Speed study': 'गति अध्ययन', 'Vehicle telemetry test': 'वाहन गति का परीक्षण', 'Vehicle role': 'वाहन की भूमिका',
   'Controlled-course recording only. Start and stop while parked. The recorder does not send driving alerts.': 'रिकॉर्डिंग केवल नियंत्रित परीक्षण क्षेत्र में करें। गाड़ी खड़ी करके शुरू और बंद करें। रिकॉर्डर ड्राइविंग की चेतावनी नहीं भेजता।',
   'Start recording': 'रिकॉर्डिंग शुरू करें', 'Stop recording': 'रिकॉर्डिंग बंद करें', 'Recording speed samples': 'गति के नमूने रिकॉर्ड हो रहे हैं',
