@@ -11,6 +11,8 @@ import type { ImpactStatus } from '../pair/impact'
 
 type Session = { id: string; key: string; invite?: string }
 export type Reading = {
+  traffic?: import('../pair/traffic').Traffic
+  trafficMs?: number
   guided?: boolean
   remainingMs?: number
   impact?: ImpactStatus

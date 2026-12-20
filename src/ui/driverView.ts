@@ -130,6 +130,7 @@ export function drawDriverView(
     viewRange: number; tilt: number;
     chase: boolean; layout: RoadLayout; paint: Partial<Record<string, CarColor>>; t: Translate;
     paired?: boolean
+    trafficSides?: Record<string, number>
     pairView?: 'road' | 'wide' | 'overhead'
     pairWarning?: 'stop' | 'slow'
     motionTime?: number
@@ -150,7 +151,7 @@ export function drawDriverView(
   const { left, right, median } = roadBounds(layout)
   const edge = right * laneUnit
   const centre = median * heading * laneUnit
-  const egoLane = layout[ego.direction] ? lanePosition(ego, layout) * heading * laneUnit : 0
+  const egoLane = options.trafficSides ? 0 : layout[ego.direction] ? lanePosition(ego, layout) * heading * laneUnit : 0
   const overhead = options.pairView === 'overhead'
   const wide = options.pairView === 'wide'
   const near = overhead ? -55 : options.paired ? -viewRange * (wide ? .09 : .04) : chase ? -viewRange * .21 : -38
@@ -273,14 +274,17 @@ export function drawDriverView(
   for (const { car, distance } of visible) {
     const gpsLabel = options.gpsLabels?.[car.id]
     const isEgo = car.id === ego.id
-    const x = xAt(lanePosition(car, layout) * heading * laneUnit, distance)
+    const side = options.trafficSides?.[car.id]
+    const lane = options.trafficSides ? side ?? 0 : lanePosition(car, layout) * heading
+    const x = xAt(lane * laneUnit, distance)
     const y = yAt(distance)
-    const size = overhead ? Math.min(.95, height / 480) : options.paired
+    const size = side ? (overhead ? Math.min(.86, height / 480) : Math.min(1.05, width / 400) * scaleAt(distance)) :
+      overhead ? Math.min(.95, height / 480) : options.paired
       ? Math.min(1.36, Math.max(.82, width / 480)) * (isEgo ? 1.12 : Math.sqrt(scaleAt(distance)))
       : carSize * scaleAt(distance) * (isEgo ? 1.12 : 1)
     const alert = alertById.get(car.id)
     const hazard = hazardById.get(car.id)
-    const signal = options.pairWarning && !isEgo ? warningColor :
+    const signal = options.pairWarning && !isEgo && !side ? warningColor :
       hazard ? colors[hazard.status === 'confirmed' ? 'red' : 'amber'] : alert ? colors[alert.level] : undefined
     const color = paint[car.id] ?? (isEgo ? '#a7cafa' : '#b9c6d5')
     ctx.save()
@@ -298,7 +302,7 @@ export function drawDriverView(
         ctx.fillRect(side * 25, -20 + phase * 38, 1.6, 8)
       }
     }
-    if (options.pairWarning && !isEgo) {
+    if (options.pairWarning && !isEgo && !side) {
       ctx.shadowColor = warningColor
       ctx.shadowBlur = 22
       ctx.fillStyle = warningColor + '88'
@@ -328,7 +332,7 @@ export function drawDriverView(
     ctx.restore()
     hits.push({ id: car.id, x, y: y - size * 21, radiusX: Math.max(12, size * 23), radiusY: Math.max(12, size * 24) })
 
-    if (isEgo || hazard || (distance >= 0 && distance < viewRange * .64)) {
+    if (!side && (isEgo || hazard || (distance >= 0 && distance < viewRange * .64))) {
       const label = options.paired ? `${t(car.id)}  ·  ${gpsLabel ?? car.speedKmh} km/h`
         : isEgo ? `${car.id}  ·  ${car.speedKmh} km/h`
         : hazard ? `${t('Stopped')} · ${Math.abs(Math.round(distance))} m`

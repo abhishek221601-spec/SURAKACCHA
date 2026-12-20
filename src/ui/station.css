@@ -83,6 +83,11 @@
 .station[data-focus] .station-layout {grid-template-columns:1fr 3.2fr 1fr}
 .station[data-focus] .road-strip {min-height:clamp(380px,60dvh,760px)}
 .station footer:empty {display:none}
+.traffic-setup {margin:0;min-width:0;display:grid;grid-template-columns:.7fr 1fr 1fr;gap:8px;border:1px solid var(--line);border-radius:14px;padding:8px 12px 12px}
+.traffic-setup legend {color:var(--accent);font-weight:700;padding:0 6px}
+.traffic-setup label {display:grid;gap:4px;min-width:0;font-size:.9rem}
+.traffic-setup select {width:100%;min-height:42px;padding:4px;font-weight:650}
+.traffic-setup small {grid-column:1/-1;color:var(--muted)}
 .showcase,.showcase-report {padding:14px 18px;background:linear-gradient(110deg,#123638,#112331);border:1px solid #27565b;border-radius:15px}
 .showcase {display:flex;align-items:center;gap:12px}
 .showcase > div {flex:1}

@@ -14,6 +14,10 @@ Use **Replay** to run the sequence again or **Exit demo** to cancel during playb
 
 ## Road impacts and camera views
 
+In **Start simulation**, select **Vehicles** on the host to show 2–10 cars including the Leader and Chaser. Choose **Two-way** for opposing traffic or **One-way** for parallel traffic. The extra cars share a selectable speed of 54, 72, 90 or 108 km/h. Choose your settings before **Play demo**. Replay retains them.
+
+Extra vehicles appear on the simulated road and vehicle route only. They loop through the adjacent lanes, do not create reports or phone slots and cannot trigger the Leader warning. Phone displays update on the next poll. Live GPS never adds simulated traffic.
+
 Choose **Road**, **Wide**, **Overhead** or **Map** under the paired highway. Each screen can choose independently. Map shows relative spacing on an illustrative route. Street map loads external tiles and offers optional centering on your own device.
 
 In **Start simulation**, the computer operator can press **Simulate one driver confirmation** five times. The fifth simulated vote creates a clearly labelled email preview. **Reset traffic** starts the demonstration over.

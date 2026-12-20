@@ -8,6 +8,7 @@ import { PairRoad } from './PairRoad'
 import { gpsSpeed } from './gpsRoad'
 import { ALERT_RADIUS_M, type pairMotion } from '../pair/types'
 import { ImpactHost } from './Impact'
+import { initialTraffic, speeds, type Traffic } from '../pair/traffic'
 import { REQUIRED_DRIVERS } from '../pair/impact'
 
 type Access = { id: string; key: string; leadInvite?: string; invite?: string; witnesses?: string[] }
@@ -120,11 +121,11 @@ export function Station({ language, host, send }: { language: Language; host: bo
     finally { setBusy(false) }
   }
 
-  async function control(action: 'reset' | 'stop' | 'end' | 'guide') {
+  async function control(action: 'reset' | 'stop' | 'end' | 'guide' | 'traffic', traffic?: Traffic) {
     if (!access) return
     setBusy(true)
     try {
-      const state = await send<Reading>({ action, id: access.id, key: access.key })
+      const state = await send<Reading>({ action, id: access.id, key: access.key, traffic })
       revision.current++
       if (action === 'end') {
         setAccess(undefined)
@@ -132,7 +133,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
       } else {
         if (action === 'guide') setFocus(true)
         if (action === 'reset' && data?.guided) setFocus(false)
-        setData({ ...state, impact: action === 'stop' ? data?.impact : undefined })
+        setData({ ...state, impact: action === 'stop' || action === 'traffic' ? data?.impact : undefined })
       }
     } catch { setProblem('network') }
     finally { setBusy(false) }
@@ -148,6 +149,8 @@ export function Station({ language, host, send }: { language: Language; host: bo
   const count = data?.impact?.count ?? 0
   const step = ready ? 3 : count ? 2 : data?.event ? 1 : 0
   const shortSession = (data?.remainingMs ?? 0) < 22000
+  const traffic = data?.traffic ?? initialTraffic
+  const change = (patch: Partial<Traffic>) => void control('traffic', { ...traffic, ...patch })
   return <main className="station" data-focus={focus || undefined}>
     {(access || ended || !host) && <header>
       <div><h2>{host ? demo ? tr('Sudden stop demo', 'अचानक रुकने का सिमुलेशन') : tr('Live GPS', 'लाइव GPS') : names[seat]}</h2>
@@ -163,6 +166,26 @@ export function Station({ language, host, send }: { language: Language; host: bo
       <span>{tr('Time left', 'शेष समय')} <b>{data?.remainingMs == null ? '—' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')}</b></span>
     </div>}
     {replaceError && <p role="alert">{tr('Could not replace phone. Check whether it reconnected.', 'फ़ोन नहीं बदला। कनेक्शन जाँचें।')}</p>}
+    {access && demo && host && !guide && <fieldset className="traffic-setup" disabled={busy || !data}>
+      <legend>{tr('Simulated traffic', 'सिमुलेटेड यातायात')}</legend>
+      <label>{tr('Vehicles', 'वाहन')}
+        <select value={traffic.count} onChange={e => change({ count: Number(e.target.value) })}>
+          {Array.from({ length: 9 }, (_, i) => i + 2).map(n => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <label>{tr('Traffic flow', 'यातायात दिशा')}
+        <select value={traffic.flow} disabled={traffic.count === 2} onChange={e => change({ flow: e.target.value === 'mixed' ? 'mixed' : 'parallel' })}>
+          <option value="mixed">{tr('Two-way', 'दोनों दिशाएँ')}</option>
+          <option value="parallel">{tr('One-way', 'एक दिशा')}</option>
+        </select>
+      </label>
+      <label>{tr('Extra cars', 'अन्य वाहन')}
+        <select value={traffic.speed} disabled={traffic.count === 2} onChange={e => change({ speed: Number(e.target.value) })}>
+          {speeds.map(speed => <option key={speed} value={speed}>{speed} km/h</option>)}
+        </select>
+      </label>
+      <small>{tr('Includes Leader and Chaser. Extra cars are simulated on all screens.', 'आगे और पीछे की गाड़ी शामिल हैं। अन्य वाहन सभी स्क्रीन पर सिमुलेटेड हैं।')}</small>
+    </fieldset>}
     {access && host && demo && <section className="showcase">
       <div>
         <strong role="status">{guide ? [
@@ -212,7 +235,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
       </div> : <>
         <div className="station-layout">
           {demo ? <div className="road-strip pair-preview" data-warning={data?.event?.kind}>
-            <PairRoad language={language} active={!!data} onMotion={setMotion} elapsedMs={data?.event ? data.now - data.event.time : null} />
+            <PairRoad language={language} traffic={data?.traffic} trafficMs={data?.trafficMs} active={!!data} onMotion={setMotion} elapsedMs={data?.event ? data.now - data.event.time : null} />
             <div className="road-range">{tr('Alert range', 'चेतावनी')} · {ALERT_RADIUS_M} m</div>
             <div className="pair-gap">{data?.gap == null ? '—' : Math.round(frame?.gap ?? data.gap)} m</div>
           </div> : <GpsRoad data={data} language={language} />}

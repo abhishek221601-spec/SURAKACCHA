@@ -8,6 +8,7 @@ export function mapSpacing(height: number, gap: number | null) {
 export function drawPairMap(c: CanvasRenderingContext2D, w: number, h: number, opts: {
   distance: number; gap: number | null; lead: string; chaser: string
   warning?: 'stop' | 'slow'; hi: boolean; live: boolean
+  nearby: ReturnType<typeof import('../pair/traffic').nearbyCars>
 }) {
   c.save()
   c.fillStyle = '#e6e9e8'
@@ -53,6 +54,23 @@ export function drawPairMap(c: CanvasRenderingContext2D, w: number, h: number, o
   path(0, h, 24, '#fff5cc')
   path(0, h, 12, '#fff')
   path(0, h, 7, '#4484ee')
+  for (const car of opts.nearby) {
+    const py = y - car.distance / 152 * (h - 70)
+    c.save()
+    c.translate(x(py) + car.side * 12, py)
+    if (car.opposite) c.rotate(Math.PI)
+    c.fillStyle = car.opposite ? '#a94a0f' : '#1558a6'
+    c.beginPath()
+    c.moveTo(0, -8)
+    c.lineTo(6, 6)
+    c.lineTo(-6, 6)
+    c.closePath()
+    c.fill()
+    c.strokeStyle = '#fff'
+    c.lineWidth = 1.5
+    c.stroke()
+    c.restore()
+  }
   const warning = opts.warning === 'stop' ? '#cc2a42' : opts.warning ? '#bc5805' : undefined
   if (spacing !== null) {
     path(y - spacing, y, 8, warning ?? '#1648c4')
