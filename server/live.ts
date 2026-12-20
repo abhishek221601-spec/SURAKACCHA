@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { initialTraffic, parseTraffic, type Traffic } from '../src/pair/traffic'
 import { ALERT_RADIUS_M, pairMotion } from '../src/pair/types'
 import { IMPACT_WINDOW_MS, REQUIRED_DRIVERS } from '../src/pair/impact'
 import { confirmImpact, impactStatus, type Impact } from './impact'
@@ -12,6 +13,8 @@ export type Room = {
   keys: { lead: string; invite?: string; follower?: string; host?: string; leadInvite?: string }
   seen?: Partial<Record<Role, number>>
   demo?: boolean
+  traffic?: Traffic
+  trafficStart?: number
   witnesses?: string[]
   impact?: Impact
   stoppedAt?: number
@@ -147,6 +150,8 @@ function snapshot(room: Room, now: number) {
     return {
       remainingMs, phones, joined, now, demo: true, accuracy: {}, estimated: {}, aligned: true, synchronized: true,
       guided: room.guidedAt !== undefined,
+      traffic: room.traffic ?? initialTraffic,
+      trafficMs: now - (room.trafficStart ?? now),
       ...pairMotion(stoppedAt === undefined ? null : now - stoppedAt),
       event: stoppedAt === undefined ? undefined : { time: stoppedAt, kind: 'stop' },
     }
@@ -185,6 +190,7 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
       room.keys.host = randomUUID()
       room.keys.leadInvite = randomUUID()
       room.demo = 'demo' in input && input.demo === true
+      if (room.demo) room.trafficStart = now
       if (!room.demo) room.witnesses = Array.from({ length: REQUIRED_DRIVERS - 2 }, () => randomUUID())
     }
     if (await rooms.put(room)) return { status: 201, data: {
@@ -255,11 +261,20 @@ export async function live(rooms: Rooms, input: unknown, now = Date.now()) {
       if (await rooms.put(room)) return { status: 200, data: { count: result.voters.length } }
       continue
     }
+    if (host && room.demo && action === 'traffic') {
+      const traffic = parseTraffic('traffic' in input && input.traffic)
+      if (!traffic) return { status: 400, data: { error: 'Invalid traffic options' } }
+      room.traffic = traffic
+      room.trafficStart = now
+      if (await rooms.put(room)) return { status: 200, data: snapshot(room, now) }
+      continue
+    }
     if (host && room.demo && (action === 'stop' || action === 'reset' || action === 'guide')) {
       if (action === 'stop' && room.guidedAt !== undefined) return fail
       if (action === 'guide' && room.expires - now < 22000) return fail
       room.guidedAt = action === 'guide' ? now : undefined
       room.stoppedAt = action === 'stop' ? now : undefined
+      if (action !== 'stop') room.trafficStart = now
       if (action !== 'stop') delete room.impact
       if (await rooms.put(room)) return { status: 200, data: snapshot(room, now) }
       continue
