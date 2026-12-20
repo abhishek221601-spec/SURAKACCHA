@@ -1,6 +1,6 @@
 # SURAKACCHA
 
-**A highway warning prototype for fog, sudden stops and road impacts**  
+**A highway warning prototype for fog, sudden stops and road impacts**
 Winter Hacks · WeMakeDevs × AWS
 
 Imagine a car stopping in fog beyond the next visible stretch of road. What could the vehicle behind learn from the phone in that car? SURAKACCHA lets two equipped vehicles share motion updates through an internet-connected server. The following phone can show a possible stop ahead, sound a warning and vibrate on supported devices.
