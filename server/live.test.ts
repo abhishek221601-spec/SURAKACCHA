@@ -1,6 +1,29 @@
 import { expect, it } from 'vitest'
 import { live, memoryRooms } from './live'
 
+it('runs the guided simulation from server time and keeps the draft on the host', async () => {
+  const rooms = memoryRooms()
+  const { id, key, invite } = (await live(rooms, { action: 'host', demo: true }, 0)).data as Record<string, string>
+  const phone = (await live(rooms, { action: 'join', demo: true, id, key: invite }, 0)).data as { key: string }
+  const host = (action: string, time: number) => live(rooms, { action, id, key }, time)
+  expect((await live(rooms, { action: 'guide', id, key: phone.key }, 0)).status).toBe(403)
+  expect((await host('guide', 0)).data).toMatchObject({ guided: true, lead: 20 })
+  expect((await host('observe', 3999)).data).toMatchObject({ lead: 20 })
+  expect((await host('observe', 4000)).data).toMatchObject({ lead: 0, event: { kind: 'stop' } })
+  expect((await host('demoImpact', 5000)).status).toBe(403)
+  expect((await host('observe', 10000)).data).toMatchObject({ follower: 0, impact: { count: 0 } })
+  expect((await host('observe', 19999)).data).toMatchObject({ impact: { count: 4, preview: undefined } })
+  expect((await host('observe', 20000)).data).toMatchObject({ impact: { count: 5, preview: expect.stringContaining('Simulated exercise') } })
+  const sync = await live(rooms, { action: 'sync', id, key: phone.key }, 21000)
+  expect(sync.data).not.toHaveProperty('impact')
+  expect((await host('guide', 22000)).data).toMatchObject({ guided: true, lead: 20 })
+  await host('reset', 23000)
+  expect((await host('observe', 50000)).data).toMatchObject({ guided: false, lead: 20, impact: { count: 0 } })
+  expect((await host('guide', 899000)).status).toBe(403)
+  const gps = (await live(rooms, { action: 'host' }, 0)).data as { id: string; key: string }
+  expect((await live(rooms, { action: 'guide', id: gps.id, key: gps.key }, 0)).status).toBe(403)
+})
+
 it('pairs two distinct phones with one computer, tracks presence and synchronizes a simulated stop', async () => {
   const rooms = memoryRooms()
   const call = async (body: object, time = 1000) => live(rooms, body, time)
