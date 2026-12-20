@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { drawPairMap } from './pairMap'
 import { PAIR_FOLLOWER, PAIR_LEAD, pairMotion } from '../pair/types'
 import { createSimulation, makeVehicle } from '../sim/simulator'
 import { drawDriverView } from './driverView'
@@ -6,13 +7,18 @@ import { translate, type Language } from './language'
 import type { Reading } from './LiveDrive'
 import { gpsMotion, gpsSpeed } from './gpsRoad'
 
+const StreetMap = lazy(() => import('./StreetMap'))
+type View = 'road' | 'wide' | 'overhead' | 'map'
+let lastView: View = 'road'
+
 type Props = { language: Language; active?: boolean; onMotion?: (value: ReturnType<typeof pairMotion>) => void } & (
   | { elapsedMs: number | null; gps?: never }
   | { gps: Reading | undefined; elapsedMs?: never }
 )
 
 export function PairRoad({ language, elapsedMs, gps, active = true, onMotion }: Props) {
-  const [view, setView] = useState<'road' | 'wide' | 'overhead'>('road')
+  const [view, setView] = useState<View>(lastView)
+  const [streets, setStreets] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
   const clock = useRef({ elapsedMs, gps, received: performance.now() })
   const travelled = useRef(0)
@@ -69,7 +75,15 @@ export function PairRoad({ language, elapsedMs, gps, active = true, onMotion }: 
       // Until both fixes arrive, use a stationary role diagram with an unknown gap.
       positions.set(leader.id, travelled.current + (renderedGap ?? 80))
       context.setTransform(scale, 0, 0, scale, 0, 0)
-      if (width && height) drawDriverView(context, width, height, {
+      if (view === 'map') {
+        if (width > 100 && height > 80 && !streets) drawPairMap(context, width, height, {
+          distance: travelled.current, gap: active && (!live || (moving && gps?.aligned)) ? motion.gap : null,
+          lead: live ? gpsSpeed(gps, 'lead') : String(leader.speedKmh),
+          chaser: live ? gpsSpeed(gps, 'follower') : String(chaser.speedKmh),
+          warning: live ? gps?.event?.kind : elapsedMs === null ? undefined : 'stop',
+          hi: language === 'hi', live,
+        })
+      } else if (width && height) drawDriverView(context, width, height, {
         state, alerts: [], selected: chaser.id, visibility: 180, viewRange: 210, tilt: 10,
         paired: true, pairView: view, chase: false, layout: { up: 1, down: 1 },
         pairWarning: live ? gps?.event?.kind : elapsedMs === null ? undefined : 'stop',
@@ -84,17 +98,31 @@ export function PairRoad({ language, elapsedMs, gps, active = true, onMotion }: 
     }
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [language, active, view, onMotion])
+  }, [language, active, view, onMotion, streets])
 
   const hi = language === 'hi'
-  const labels = hi ? { road: 'सड़क', wide: 'विस्तृत', overhead: 'ऊपर से' } :
-    { road: 'Road', wide: 'Wide', overhead: 'Overhead' }
+  const labels = hi ? { road: 'सड़क', wide: 'विस्तृत', overhead: 'ऊपर से', map: 'नक्शा' } :
+    { road: 'Road', wide: 'Wide', overhead: 'Overhead', map: 'Map' }
   return <>
     <canvas ref={canvas} className="road paired-perspective" aria-label={hi
       ? 'आगे और पीछे की गाड़ियों का दृश्य' : 'Leader and Chaser road view'} />
+    {view === 'map' && <>
+      {streets && <div className="pair-streets">
+        <Suspense fallback={hi ? 'लोड हो रहा है…' : 'Loading…'}>
+          <StreetMap t={translate(language)} openRoute={() => setStreets(false)} />
+        </Suspense>
+      </div>}
+      <button className="map-switch" onClick={() => setStreets(!streets)}>
+        {streets ? (hi ? 'वाहन मार्ग' : 'Vehicle route') : (hi ? 'सड़क नक्शा' : 'Street map')}
+      </button>
+    </>}
     <div className="pair-camera" role="group" aria-label={hi ? 'कैमरा' : 'Camera'}>
-      {(['road', 'wide', 'overhead'] as const).map(mode =>
-        <button key={mode} aria-pressed={view === mode} onClick={() => setView(mode)}>{labels[mode]}</button>)}
+      {(['road', 'wide', 'overhead', 'map'] as const).map(mode =>
+        <button key={mode} aria-pressed={view === mode} onClick={() => {
+          lastView = mode
+          setView(mode)
+          setStreets(false)
+        }}>{labels[mode]}</button>)}
     </div>
   </>
 }

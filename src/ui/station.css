@@ -8,7 +8,7 @@
 .station-choice, .station-card { display: grid; justify-items: center; align-content: center; gap: 16px; padding: 20px; text-align: center; }
 .station-choice { grid-template-columns: 1.4fr 1fr; padding: 0; overflow: hidden; align-items: center; }
 .station-preview { position: relative; width: 100%; height: clamp(350px, 61dvh, 640px); }
-.station-preview span, .road-range { position: absolute; top: 12px; left: 12px; padding: 7px 10px; background: #101827dc; border: 1px solid #cdeaff30; border-radius: 9px; color: #e4efff; font-size: .8rem; font-weight: 600; }
+.station-preview > span, .road-range { position: absolute; top: 12px; left: 12px; padding: 7px 10px; background: #101827dc; border: 1px solid #cdeaff30; border-radius: 9px; color: #e4efff; font-size: .8rem; font-weight: 600; }
 .station-actions { display: grid; gap: 14px; padding: 24px; justify-items: center; }
 .station-choice button { width: min(100%, 340px); }
 .station-layout { display: grid; grid-template-columns: 1fr 1.65fr 1fr; gap: 14px; }
@@ -57,7 +57,7 @@
 .station-actions {justify-items:stretch;padding:clamp(22px,4vw,58px);gap:14px;width:100%}
 .station-actions h2 {font-size:clamp(2.3rem,4vw,3.9rem);font-weight:750;letter-spacing:-.055em;line-height:1.06;text-wrap:balance}
 .station-actions p {font-size:1.06rem;line-height:1.6;margin-bottom:10px}
-.eyebrow,.station-preview span {font:700 .78rem/1.5 var(--mono);text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}
+.eyebrow,.station-preview > span {font:700 .78rem/1.5 var(--mono);text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}
 .eyebrow:before {content:'';display:inline-block;width:22px;border-top:2px solid;margin-right:10px;vertical-align:middle}
 .station-actions button {width:100%;display:flex;gap:16px;align-items:center;text-align:left;padding:16px 18px;font-size:1.12rem;font-weight:730;border-radius:15px}
 .station-actions svg {width:24px;flex-shrink:0}
@@ -132,7 +132,7 @@
   .station-actions {padding:16px}
   .station-actions button {font-size:1rem;gap:10px}
   .station-actions small {font-size:.8rem}
-  .station-preview span {font-size:.66rem;top:auto;bottom:94px;left:4px;max-width:25%;padding:5px;overflow-wrap:anywhere}
+  .station-preview > span {font-size:.66rem;top:auto;bottom:94px;left:4px;max-width:25%;padding:5px;overflow-wrap:anywhere}
   [data-live] .road-range {left:5px;top:5px;max-width:26%;padding:5px;font-size:.72rem}
   [data-live] .pair-gap {top:5px;right:5px;max-width:28%;padding:5px}
   .station-card h3 {font-size:1rem}
