@@ -13,3 +13,4 @@
 .drive-status.slow, .drive-status.stop { color: var(--base); font-size: 1.4rem; background: var(--amber); }
 .drive-status.stop { background: var(--red); }
 .drive [role=alert] { color: var(--red); }
+.drive svg { justify-self: center; max-width: 100%; height: auto; border-radius: 12px; }

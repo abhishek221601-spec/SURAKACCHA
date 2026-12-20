@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Language } from './language'
 import { useWarningSignals } from './useWarningSignals'
+import { QRCodeSVG } from 'qrcode.react'
 import './live.css'
 
 type Session = { id: string; key: string; invite?: string }
@@ -39,6 +40,7 @@ export default function LiveDrive({ language }: { language: Language }) {
   }] : []
   const signals = useWarningSignals(alerts, !!session, feedback, language)
   const invite = session?.invite ? location.origin + location.pathname + '?live#' + session.id + '.' + session.invite : ''
+  const leadUrl = location.origin + location.pathname + '?live'
 
   async function start() {
     if (!window.isSecureContext || !navigator.geolocation) return setProblem('gps')
@@ -129,6 +131,19 @@ export default function LiveDrive({ language }: { language: Language }) {
     : reading.gap == null ? tr('Waiting for fresh readings from both phones', 'दोनों फ़ोन के नए माप की प्रतीक्षा है')
     : !reading.aligned ? tr('Direction uncertain · alerts paused', 'दिशा अनिश्चित · चेतावनी रुकी है')
     : tr('Both phones reporting', 'दोनों फ़ोन जुड़े हैं')
+  if (new URLSearchParams(location.search).has('connect') && !following) {
+    return <main className="drive">
+      <section className="panel">
+        <h2>{tr('Connect both phones', 'दोनों फ़ोन जोड़ें')}</h2>
+        <p>{tr('While parked, scan this code with the lead phone and tap Share GPS & create invite.',
+          'गाड़ी खड़ी करके आगे वाले फ़ोन से यह कोड स्कैन करें और GPS साझा करें और लिंक बनाएँ दबाएँ।')}</p>
+        <QRCodeSVG value={leadUrl} marginSize={4} size={248} />
+        <a href={leadUrl}>{tr('Open on lead phone', 'आगे वाले फ़ोन पर खोलें')}</a>
+        <p>{tr('Use the following phone to scan the new code on the lead phone. If the phones are apart, share the invitation privately.',
+          'पीछे वाले फ़ोन से आगे वाले फ़ोन पर बना नया कोड स्कैन करें। दूर होने पर निजी लिंक भेजें।')}</p>
+      </section>
+    </main>
+  }
   return <main className="drive">
     <section className="panel">
       <small>{tr('PRIVATE COURSE  /  PASSENGER DISPLAY', 'नियंत्रित परीक्षण क्षेत्र  /  यात्री स्क्रीन')}</small>
@@ -142,7 +157,12 @@ export default function LiveDrive({ language }: { language: Language }) {
             : tr('Share GPS & create invite', 'GPS साझा करें और लिंक बनाएँ')}</button>
         </> : <>
           {invite && !reading?.joined && <>
-            <p>{tr('Send this one-use link privately to the following phone.', 'यह एक बार इस्तेमाल होने वाला लिंक पीछे के फ़ोन पर भेजें।')}</p>
+            <p>{tr('Scan with the following phone or send the one-use link privately.', 'पीछे वाले फ़ोन से स्कैन करें या निजी लिंक भेजें।')}</p>
+            <QRCodeSVG value={invite} size={224} marginSize={4} />
+            {typeof navigator.share === 'function' && <button className="primary" onClick={async () => {
+              try { await navigator.share({ title: 'SURAKACCHA', url: invite }) }
+              catch { link.current?.select() }
+            }}>{tr('Share with following phone', 'पीछे वाले फ़ोन पर भेजें')}</button>}
             <input ref={link} className="pair-link" readOnly value={invite} onFocus={e => e.target.select()} />
             <button onClick={async () => {
               try { await navigator.clipboard.writeText(invite); setCopied(true) } catch { link.current?.select() }
