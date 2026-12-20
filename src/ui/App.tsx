@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ADVISOR, ALERT_THRESHOLDS_S } from '../core/config'
 import { safeSpeedKmh } from '../core/safeSpeed'
 import type { Direction } from '../core/types'
@@ -13,8 +13,11 @@ import { translate, type Language } from './language'
 import { CAR_COLORS, DEFAULT_LAYOUT, type CarColor, type RoadLayout } from './roadLayout'
 import { RoadSettings } from './RoadSettings'
 import { mapWindow } from './routeMap'
+import { DemoPanel } from './DemoPanel'
+import { collectDemoEvents, type DemoEvent } from './demoEvents'
 import './style.css'
 
+const StreetMap = lazy(() => import('./StreetMap'))
 const colorNames = ['Mint', 'Blue', 'Violet', 'Gold', 'Pink', 'Silver']
 
 function measureAlerts(state: Simulation) {
@@ -108,8 +111,9 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const cloud = useCloudAlerts(state, running)
   const [error, setError] = useState(false)
   const [selectedId, setSelected] = useState(() => scenario.vehicles[1]?.id ?? scenario.vehicles[0].id)
-  const [camera, setCamera] = useState<'driver' | 'chase' | 'follow' | 'map'>('driver')
-  const [panel, setPanel] = useState<'Controls' | 'Traffic' | 'Setup'>('Controls')
+  const [camera, setCamera] = useState<'driver' | 'chase' | 'follow' | 'route' | 'street'>('driver')
+  const [panel, setPanel] = useState<'Demo' | 'Controls' | 'Traffic' | 'Setup'>('Demo')
+  const [history, setHistory] = useState<DemoEvent[]>([])
   const [paint, setPaint] = useState<Partial<Record<string, CarColor>>>({})
   const [viewRange, setViewRange] = useState(550)
   const [tilt, setTilt] = useState(6)
@@ -119,7 +123,7 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const [spawnSpeed, setSpawnSpeed] = useState(90)
   const nextId = useRef(1)
   const resumeSpeeds = useRef(new Map<string, number>())
-  const visibleVehicles = state.vehicles.filter(car => layout[car.direction])
+  const visibleVehicles = useMemo(() => state.vehicles.filter(car => layout[car.direction]), [state.vehicles, layout])
   const selectedVehicle = visibleVehicles.find(car => car.id === selectedId) ?? visibleVehicles[0]
   const selected = selectedVehicle?.id ?? ''
   const shownDirection = layout[spawnDirection] ? spawnDirection : layout.up ? 'up' : 'down'
@@ -127,12 +131,17 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
   const active = state.incidents.some(item => layout[item.direction] && item.status === 'confirmed')
   const cloudSample = running && cloud.mode === 'cloud' ? cloud.sample : undefined
   const local = useMemo(() => cloudSample ? undefined : measureAlerts(state), [cloudSample, state])
-  const allAlerts = cloudSample ? cloudSample.alerts : local?.alerts ?? []
-  const alerts = active ? allAlerts.filter(alert => visibleVehicles.some(car => car.id === alert.vehicleId)) : []
+  const allAlerts = cloudSample?.alerts ?? local?.alerts
+  const alerts = useMemo(() => active ? (allAlerts ?? []).filter(alert =>
+    visibleVehicles.some(car => car.id === alert.vehicleId)) : [], [active, allAlerts, visibleVehicles])
   const selectedAlert = alerts.find(alert => alert.vehicleId === selected)
   const warning = useWarningSignals(alerts, running, signals, language)
   const perspective = camera === 'driver' || camera === 'chase'
   const { first: mapFirst, span: mapSpan } = mapWindow(mapZoom, mapCenter)
+
+  useEffect(() => {
+    setHistory(current => collectDemoEvents(current, state, alerts))
+  }, [state, alerts])
 
   useEffect(() => {
     if (!running) return
@@ -210,37 +219,42 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
         </div>
         {error && <p role="alert" className="stage-error red">{t('Storage error. Reset to start a new run.')}</p>}
         <div className="road-field">
-          <RoadCanvas state={state} alerts={alerts} selected={selected} running={running}
-            driver={perspective} chase={camera === 'chase'} follow={camera === 'follow'} viewRange={viewRange} tilt={tilt}
-            mapZoom={mapZoom} mapCenter={mapCenter}
-            visibility={visibility} layout={layout} paint={paint} t={t} onSelect={setSelected} />
-          {selectedVehicle && <div className="driver-hud">
-            <span className="driver-name">{selected} <span className="muted">· {t(selectedVehicle.direction === 'down' ? 'Downbound' : 'Upbound')}</span></span>
-            <strong>{selectedVehicle.speedKmh} <small>km/h</small></strong>
-          </div>}
-          {camera === 'follow' && <div className="lane-signs" aria-hidden="true">
-            <span>{layout.up ? `↑ ${t('Upbound')}` : ''}</span><span>{layout.down ? `${t('Downbound')} ↓` : ''}</span>
-          </div>}
-          <div className={'hazard-hud ' + (selectedAlert?.level ?? '')}>
-            <div className={'track-status ' + (active ? 'red' : latest?.status === 'pending' ? 'amber' : 'green')}>
-              <i /><span role="status">{t(status)}</span>
-            </div>
-            {selectedAlert && <div className="hazard-metrics">
-              <span><b>{selectedAlert.timeToHazardS.toFixed(1)}</b> s</span>
-              <span><b>{Math.round(selectedAlert.distanceM)}</b> m</span>
+          {camera === 'street' ? <Suspense fallback={<p className="stage-error">{t('Loading street map…')}</p>}>
+            <StreetMap t={t} openRoute={() => setCamera('route')} />
+          </Suspense> : <>
+            <RoadCanvas state={state} alerts={alerts} selected={selected} running={running}
+              driver={perspective} chase={camera === 'chase'} follow={camera === 'follow'} viewRange={viewRange} tilt={tilt}
+              mapZoom={mapZoom} mapCenter={mapCenter}
+              visibility={visibility} layout={layout} paint={paint} t={t} onSelect={setSelected} />
+            {selectedVehicle && <div className="driver-hud">
+              <span className="driver-name">{selected} <span className="muted">· {t(selectedVehicle.direction === 'down' ? 'Downbound' : 'Upbound')}</span></span>
+              <strong>{selectedVehicle.speedKmh} <small>km/h</small></strong>
             </div>}
-          </div>
-          <div className="track-bottom">
-            <span className="connection"><i />{t(connection)}</span>
-            <span>{(state.now / 1000).toFixed(1)} s</span>
-          </div>
+            {camera === 'follow' && <div className="lane-signs" aria-hidden="true">
+              <span>{layout.up ? `↑ ${t('Upbound')}` : ''}</span><span>{layout.down ? `${t('Downbound')} ↓` : ''}</span>
+            </div>}
+            <div className={'hazard-hud ' + (selectedAlert?.level ?? '')}>
+              <div className={'track-status ' + (active ? 'red' : latest?.status === 'pending' ? 'amber' : 'green')}>
+                <i /><span role="status">{t(status)}</span>
+              </div>
+              {selectedAlert && <div className="hazard-metrics">
+                <span><b>{selectedAlert.timeToHazardS.toFixed(1)}</b> s</span>
+                <span><b>{Math.round(selectedAlert.distanceM)}</b> m</span>
+              </div>}
+            </div>
+            <div className="track-bottom">
+              <span className="connection"><i />{t(connection)}</span>
+              <span>{(state.now / 1000).toFixed(1)} s</span>
+            </div>
+          </>}
         </div>
         <div className="camera-deck">
           <div className="segmented" role="group" aria-label={t('Camera')}>
             <button aria-pressed={camera === 'driver'} onClick={() => setCamera('driver')}>{t('Driver')}</button>
             <button aria-pressed={camera === 'chase'} onClick={() => setCamera('chase')}>{t('Chase')}</button>
             <button aria-pressed={camera === 'follow'} onClick={() => setCamera('follow')}>{t('Follow')}</button>
-            <button aria-pressed={camera === 'map'} onClick={() => setCamera('map')}>{t('Map')}</button>
+            <button aria-pressed={camera === 'route'} onClick={() => setCamera('route')}>{t('Route')}</button>
+            <button aria-pressed={camera === 'street'} onClick={() => setCamera('street')}>{t('Map')}</button>
           </div>
           {perspective && <div className="camera-controls" aria-label={t('Driver camera adjustments')}>
             <label className="camera-setting">
@@ -254,7 +268,7 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
                 onChange={event => setTilt(Number(event.target.value))} />
             </label>
           </div>}
-          {camera === 'map' && <div className="camera-controls" role="group" aria-label={t('Map controls')}>
+          {camera === 'route' && <div className="camera-controls" role="group" aria-label={t('Map controls')}>
             <label className="camera-setting">
               <span>{t('Zoom')} <strong>{mapZoom}×</strong></span>
               <input type="range" min="1" max="4" value={mapZoom} onChange={event => {
@@ -270,11 +284,12 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
           </div>}
         </div>
         <div className="stage-foot">
-          <div className="legend" aria-label={t('Alert thresholds')}>
+          {camera === 'street' ? <span className="connection"><i />{t(connection)} · {(state.now / 1000).toFixed(1)} s</span>
+          : <div className="legend" aria-label={t('Alert thresholds')}>
             <span className="red"><i /> {t('Red')} ≤ {ALERT_THRESHOLDS_S.red} s</span>
             <span className="amber"><i /> {t('Amber')} ≤ {ALERT_THRESHOLDS_S.amber} s</span>
             <span className="green"><i /> {t('Green')} &gt; {ALERT_THRESHOLDS_S.amber} s</span>
-          </div>
+          </div>}
           <span className="clock" title={t('Alert calculation time')}>
             {cloudSample ? `${cloudSample.calculationMs.toFixed(3)} ms ${t('server')} · ${cloudSample.roundTripMs.toFixed(1)} ms ${t('RTT')}`
               : `${(local?.duration ?? 0).toFixed(3)} ms ${t('local')}`}
@@ -283,9 +298,12 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
       </section>
       <aside className="inspector panel" aria-label={t('Simulator controls')}>
         <div className="inspector-tabs" role="group" aria-label={t('Simulator controls')}>
-          {(['Controls', 'Traffic', 'Setup'] as const).map(tab =>
+          {(['Demo', 'Controls', 'Traffic', 'Setup'] as const).map(tab =>
             <button key={tab} aria-pressed={panel === tab} onClick={() => setPanel(tab)}>{t(tab)}</button>,
           )}
+        </div>
+        <div className="inspector-body" hidden={panel !== 'Demo'}>
+          <DemoPanel scenario={scenario} history={history} count={alerts.length} running={running} t={t} />
         </div>
         <div className="inspector-body" hidden={panel !== 'Controls'}>
           <section className="instrument">
@@ -329,10 +347,6 @@ function SimulationView({ scenario, signals, setSignals, visibility, setVisibili
                 onChange={event => setSpawnSpeed(Number(event.target.value))} />
               <button className="wide" disabled={error} onClick={addVehicle}>{t('Add vehicle')}</button>
             </div>
-          </section>
-          <section className="instrument scenario-note">
-            <h2>{t(scenario.name)}</h2>
-            <p>{t(scenario.expected)}</p>
           </section>
         </div>
         <div className="inspector-body" hidden={panel !== 'Setup'}>

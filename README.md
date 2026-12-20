@@ -44,9 +44,15 @@ Choose **Sudden stop** and press **Start**. Watch the pending marker become conf
 | Single report | One reporter and their repeat leave the hazard pending. A second reporter confirms it at 6 s. The tests also replay the scenario without that second reporter and confirm at 21 s. |
 | All-clear | Three distinct same-direction vehicles pass at 72 km/h. The marker and any remaining alerts clear. |
 
-Use **Full screen** to expand the game view. **Driver** shows a perspective view facing along the selected car's direction. Adjust **View range** and **Camera tilt** below the road, choose **Follow** for a closer top-down view, or choose **Map** for the full 3 km route with zoom, a map-center slider, and selectable vehicle markers. Select a car on the road, in the dropdown, or in the live vehicle list to change its speed, brake, or start it moving again. Set the direction and speed before adding a vehicle. Amber and red warning tones have distinct patterns. Use **Test feedback** to try sound and vibration, which depends on the device and browser. Reset and scenario changes retain your visibility and feedback settings.
+Use **Full screen** to expand the game view. **Driver** shows a perspective view facing along the selected car's direction. Adjust **View range** and **Camera tilt** below the road, choose **Follow** for a closer top-down view, or choose **Route** for the full 3 km simulation with zoom, a map-center slider, and selectable vehicle markers. Select a car on the road, in the dropdown, or in the live vehicle list to change its speed, brake, or start it moving again. Set the direction and speed before adding a vehicle. Amber and red warning tones have distinct patterns. Use **Test feedback** to try sound and vibration, which depends on the device and browser. Reset and scenario changes retain your visibility and feedback settings.
+
+**Map** opens an interactive OpenStreetMap street map centered on a demo area in New Delhi. Drag to pan, use the zoom buttons or touch gestures, and use **Reset map** to return to the demo area. **Use my location** asks for browser permission and centers the street map on your device. The app keeps the location marker in memory while the view is open. Map tile requests identify the displayed area to the tile provider.
+
+The map uses Leaflet and loads tiles only when **Map** is open. The OpenStreetMap public tile service is intended for lightweight interactive use. To configure another tile service before starting Vite or building, set `VITE_STREET_TILES_URL` and `VITE_STREET_TILES_ATTRIBUTION` together. [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
 
 Use **Chase** for a wider third-person view and **Car paint** to color individual cars. The language selector switches between English and Hindi, including spoken alerts when the browser has a matching voice. **Road layout** lets you change lanes in each direction. **Match nearby road** makes a one-time request using your permission and sends rounded coordinates to OpenStreetMap Overpass. Only lane counts are applied to the simulated view. Geolocation can require HTTPS and can be blocked in embedded browsers. Use the manual controls if the location is imprecise or lane tags are missing or ambiguous.
+
+For a demo, press **Start** with **Sudden stop** selected to see the stop, confirmation, and first warnings appear under **Demo**. Choose **All-clear** and start again to log the qualifying passes and clearance. The timeline retains these events after traffic passes, until the scenario is reset.
 
 The inspector groups vehicle controls and paint under **Controls**, the live vehicle list under **Traffic**, and fog, road layout, and alert preferences under **Setup**.
 
@@ -87,6 +93,8 @@ The inspector groups vehicle controls and paint under **Controls**, the live veh
 | `typescript` | Checks application and test types. |
 | `vite` | Serves the local app and bundles production files. |
 | `vitest` | Runs unit and scenario tests. |
+| `leaflet` | Provides street map panning, zoom, scale, and attribution. |
+| `@types/leaflet` | Gives TypeScript the Leaflet type definitions. |
 
 ## Checkpoints
 
