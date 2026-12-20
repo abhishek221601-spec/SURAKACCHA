@@ -83,6 +83,17 @@
 .station[data-focus] .station-layout {grid-template-columns:1fr 3.2fr 1fr}
 .station[data-focus] .road-strip {min-height:clamp(380px,60dvh,760px)}
 .station footer:empty {display:none}
+.showcase,.showcase-report {padding:14px 18px;background:linear-gradient(110deg,#123638,#112331);border:1px solid #27565b;border-radius:15px}
+.showcase {display:flex;align-items:center;gap:12px}
+.showcase > div {flex:1}
+.showcase strong,.showcase-report summary {color:var(--accent);font-weight:700}
+.showcase p {font-size:.9rem}
+.showcase button {max-width:42%}
+.showcase-report summary {cursor:pointer}
+.showcase-report pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:10px 0 0}
+.steps {display:flex;gap:5px;margin-top:8px}
+.steps span {flex:1;height:5px;background:#34505c;border-radius:3px}
+.steps span[data-done=true] {background:var(--accent)}
 .station footer button {flex:1;min-height:50px;font-size:1.05rem}
 .station footer .brake {flex:2;background:#ff8289;border-color:transparent;color:#340910}
 .station footer .brake:hover:enabled {background:#ffabb0}

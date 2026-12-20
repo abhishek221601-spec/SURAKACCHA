@@ -8,6 +8,7 @@ import { PairRoad } from './PairRoad'
 import { gpsSpeed } from './gpsRoad'
 import { ALERT_RADIUS_M, type pairMotion } from '../pair/types'
 import { ImpactHost } from './Impact'
+import { REQUIRED_DRIVERS } from '../pair/impact'
 
 type Access = { id: string; key: string; leadInvite?: string; invite?: string; witnesses?: string[] }
 const roles = ['lead', 'follower'] as const
@@ -119,7 +120,7 @@ export function Station({ language, host, send }: { language: Language; host: bo
     finally { setBusy(false) }
   }
 
-  async function control(action: 'reset' | 'stop' | 'end') {
+  async function control(action: 'reset' | 'stop' | 'end' | 'guide') {
     if (!access) return
     setBusy(true)
     try {
@@ -128,7 +129,11 @@ export function Station({ language, host, send }: { language: Language; host: bo
       if (action === 'end') {
         setAccess(undefined)
         setEnded(true)
-      } else setData({ ...state, impact: action === 'reset' ? undefined : data?.impact })
+      } else {
+        if (action === 'guide') setFocus(true)
+        if (action === 'reset' && data?.guided) setFocus(false)
+        setData({ ...state, impact: action === 'stop' ? data?.impact : undefined })
+      }
     } catch { setProblem('network') }
     finally { setBusy(false) }
   }
@@ -138,6 +143,11 @@ export function Station({ language, host, send }: { language: Language; host: bo
   const seconds = Math.ceil((data?.remainingMs ?? 0) / 1000)
   const online = roles.filter(role => data?.phones[role] === 'online').length
   const frame = demo && data?.event && motion?.lead === 0 ? motion : undefined
+  const guide = host && demo && data?.guided
+  const ready = !!data?.impact?.preview
+  const count = data?.impact?.count ?? 0
+  const step = ready ? 3 : count ? 2 : data?.event ? 1 : 0
+  const shortSession = (data?.remainingMs ?? 0) < 22000
   return <main className="station" data-focus={focus || undefined}>
     {(access || ended || !host) && <header>
       <div><h2>{host ? demo ? tr('Sudden stop demo', 'अचानक रुकने का सिमुलेशन') : tr('Live GPS', 'लाइव GPS') : names[seat]}</h2>
@@ -153,6 +163,27 @@ export function Station({ language, host, send }: { language: Language; host: bo
       <span>{tr('Time left', 'शेष समय')} <b>{data?.remainingMs == null ? '—' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')}</b></span>
     </div>}
     {replaceError && <p role="alert">{tr('Could not replace phone. Check whether it reconnected.', 'फ़ोन नहीं बदला। कनेक्शन जाँचें।')}</p>}
+    {access && host && demo && <section className="showcase">
+      <div>
+        <strong role="status">{guide ? [
+          tr('Both vehicles are cruising', 'दोनों गाड़ियाँ चल रही हैं'),
+          tr('Leader stopped · Chaser alerted', 'आगे की गाड़ी रुकी · पीछे चेतावनी मिली'),
+          tr('Simulated road impacts', 'सड़क के झटकों का सिमुलेशन') + ' · ' + count + '/' + REQUIRED_DRIVERS,
+          tr('Report ready · No email sent', 'रिपोर्ट तैयार · ईमेल नहीं भेजा गया'),
+        ][step] : tr('Guided demo · 20 seconds', 'निर्देशित डेमो · 20 सेकंड')}</strong>
+        {guide ? <div className="steps" aria-hidden="true">{[0,1,2,3].map(i => <span key={i} data-done={i <= step} />)}</div>
+          : <p>{shortSession && data ? tr('Start a new session to play.', 'नया सत्र शुरू करें।') :
+            tr('Resets traffic and reports, then runs the stop and five simulated confirmations.', 'ट्रैफ़िक और रिपोर्ट रीसेट करके अचानक रोक और पाँच पुष्टियाँ दिखाता है।')}</p>}
+      </div>
+      {guide && !ready
+        ? <button disabled={busy} onClick={() => void control('reset')}>{tr('Exit demo', 'डेमो से बाहर')}</button>
+        : <button className="primary" disabled={busy || shortSession} onClick={() => void control('guide')}>
+          {guide ? tr('Replay', 'दोहराएँ') : tr('Play demo', 'डेमो चलाएँ')}</button>}
+    </section>}
+    {guide && ready && <details className="showcase-report" open>
+      <summary>{tr('Simulated email preview', 'सिमुलेटेड ईमेल पूर्वावलोकन')}</summary>
+      <pre>{data?.impact?.preview}</pre>
+    </details>}
     {problem && <p role="alert">{problem === 'expired' ? tr('Invite expired or already used', 'लिंक समाप्त या इस्तेमाल हुआ') : tr('Server unavailable · retrying requires a connection', 'सर्वर उपलब्ध नहीं है')}</p>}
     {ended ? <p>{tr('Session ended', 'सत्र समाप्त हुआ')} {host && <a href="?live&host">{tr('Start again', 'फिर शुरू करें')}</a>}</p>
       : !access ? <div className="station-choice panel">
@@ -215,13 +246,14 @@ export function Station({ language, host, send }: { language: Language; host: bo
             : tr('Shared road view · illustrative spacing', 'साझा सड़क दृश्य · सांकेतिक दूरी')}
         </div>
         <footer>
-          {host && demo && <>
+          {host && demo && !guide && <>
             <button className="brake" disabled={busy || !data || !!data.event} onClick={() => void control('stop')}>{tr('Simulate sudden stop', 'अचानक रोकें')}</button>
             <button disabled={busy} onClick={() => void control('reset')}>{tr('Reset traffic', 'यातायात रीसेट करें')}</button>
           </>}
+          {guide && ready && <button disabled={busy} onClick={() => void control('reset')}>{tr('Return to manual controls', 'मैनुअल नियंत्रण पर लौटें')}</button>}
           {feedbackOn && <button onClick={signals.testSignals}>{signals.canVibrate ? tr('Test sound & vibration', 'ध्वनि और कंपन जाँचें') : tr('Test sound · vibration unavailable', 'ध्वनि जाँचें · कंपन उपलब्ध नहीं')}</button>}
         </footer>
-        {host && !focus && <ImpactHost access={access} language={language} send={send} demo={demo} report={data?.impact} />}
+        {host && !focus && !guide && <ImpactHost access={access} language={language} send={send} demo={demo} report={data?.impact} />}
       </>}
   </main>
 }

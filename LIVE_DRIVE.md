@@ -1,5 +1,17 @@
 # Live drive on a controlled course
 
+## Present the demo while parked
+
+Open `/?live&host`, select **Start simulation**, and optionally pair the two phones before pressing **Play demo**. This resets the simulated traffic and report. The host and phones follow the server clock, so the displays may differ briefly while polling.
+
+| Elapsed | What to show |
+| --- | --- |
+| 0–4 seconds | Both cars cruise. Point out their speed and gap. |
+| 4–10 seconds | The Leader stops. The Chaser receives the simulated warning and slows down. |
+| 12–20 seconds | A separate road-impact example adds five synthetic confirmations. Only the host sees the draft. |
+
+Use **Replay** to run the sequence again or **Exit demo** to cancel during playback. No GPS, physical motion, or email delivery is involved. The scripted outcome does not measure real braking performance or alert latency.
+
 ## Road impacts and camera views
 
 Choose **Road**, **Wide** or **Overhead** under the paired highway. Each screen can choose independently.

@@ -11,6 +11,7 @@ import type { ImpactStatus } from '../pair/impact'
 
 type Session = { id: string; key: string; invite?: string }
 export type Reading = {
+  guided?: boolean
   remainingMs?: number
   impact?: ImpactStatus
   phones: Record<'lead' | 'follower', 'waiting' | 'online' | 'offline'>
